@@ -6,6 +6,54 @@ import { TetrisEngine } from './engine';
 import { TetrisAI } from './ai';
 import TetrisBoard from './components/TetrisBoard';
 import { SHAPES } from './constants';
+import { TetrisP2PClient, type GameActionPayload } from './p2p';
+
+const LOCAL_LEADERBOARD_KEY = 'tetrisLocalLeaderboard';
+
+type LeaderboardEntry = { name: string; wins: number; losses: number };
+
+function isLocalNetworkHost(): boolean {
+  const host = window.location.hostname;
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host.startsWith('192.168.') ||
+    host.startsWith('10.') ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+  );
+}
+
+function loadLocalLeaderboard(): LeaderboardEntry[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_LEADERBOARD_KEY);
+    if (!raw) return [];
+    const map = JSON.parse(raw) as Record<string, { wins: number; losses: number }>;
+    return Object.entries(map)
+      .map(([name, stats]) => ({ name, wins: stats.wins || 0, losses: stats.losses || 0 }))
+      .sort((a, b) => b.wins - a.wins || a.losses - b.losses);
+  } catch {
+    return [];
+  }
+}
+
+function recordLocalLeaderboard(winner: string, loser: string): LeaderboardEntry[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_LEADERBOARD_KEY);
+    const map: Record<string, { wins: number; losses: number }> = raw ? JSON.parse(raw) : {};
+    if (winner) {
+      if (!map[winner]) map[winner] = { wins: 0, losses: 0 };
+      map[winner].wins++;
+    }
+    if (loser) {
+      if (!map[loser]) map[loser] = { wins: 0, losses: 0 };
+      map[loser].losses++;
+    }
+    localStorage.setItem(LOCAL_LEADERBOARD_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+  return loadLocalLeaderboard();
+}
 
 const DAS_DELAY = 170; // Delayed Auto Shift
 const ARR_INTERVAL = 30; // Auto Repeat Rate
@@ -90,15 +138,59 @@ function App() {
   const [availableRooms, setAvailableRooms] = useState<Array<{code: string, hostName: string}>>([]);
   const [remoteError, setRemoteError] = useState('');
   const [lobbyView, setLobbyView] = useState<'none' | 'create' | 'join'>('none');
-  const [leaderboardData, setLeaderboardData] = useState<Array<{name: string, wins: number, losses: number}>>([]);
+  const [leaderboardData, setLeaderboardData] = useState<LeaderboardEntry[]>(() => loadLocalLeaderboard());
+  const [networkBackend, setNetworkBackend] = useState<'socket' | 'p2p'>(() =>
+    isLocalNetworkHost() ? 'socket' : 'p2p'
+  );
+  const [roomCode, setRoomCode] = useState('');
+  const [roomCodeInput, setRoomCodeInput] = useState('');
+  const [isConnecting, setIsConnecting] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
 
   const gameResultReported = useRef(false);
 
   const appRef = useRef<HTMLDivElement>(null);
   
   const socketRef = useRef<Socket | null>(null);
+  const p2pRef = useRef<TetrisP2PClient | null>(null);
   const roomRef = useRef<string | null>(null);
   const gameModeRef = useRef(gameMode);
+  const remoteHandlersRef = useRef<{
+    onOpponentAction: (data: GameActionPayload) => void;
+    onGameOver: (data: { winner: string; loser: string }) => void;
+    onOpponentDisconnected: () => void;
+  }>({
+    onOpponentAction: () => {},
+    onGameOver: () => {},
+    onOpponentDisconnected: () => {},
+  });
+
+  const cleanupNetwork = useCallback(() => {
+    if (socketRef.current) {
+      socketRef.current.disconnect();
+      socketRef.current = null;
+    }
+    if (p2pRef.current) {
+      p2pRef.current.disconnect();
+      p2pRef.current = null;
+    }
+    roomRef.current = null;
+    setRoomCode('');
+    setIsConnecting(false);
+    setCopiedCode(false);
+  }, []);
+
+  const sendRemoteAction = useCallback((payload: GameActionPayload) => {
+    if (gameModeRef.current !== 'remote') return;
+    if (socketRef.current) {
+      socketRef.current.emit('game_action', {
+        room: roomRef.current,
+        ...payload,
+      });
+    } else if (p2pRef.current) {
+      p2pRef.current.sendAction(payload);
+    }
+  }, []);
 
   useEffect(() => {
     gameModeRef.current = gameMode;
@@ -106,18 +198,38 @@ function App() {
 
   useEffect(() => {
     if (gameMode === 'menu') {
-      const s = io();
+      if (!isLocalNetworkHost()) {
+        setNetworkBackend('p2p');
+        setLeaderboardData(loadLocalLeaderboard());
+        return;
+      }
+
+      const s = io({ reconnection: false, timeout: 1500 });
+      s.on('connect', () => {
+        setNetworkBackend('socket');
+        s.emit('get_leaderboard');
+      });
       s.on('leaderboard_data', (data) => {
         setLeaderboardData(data);
         s.disconnect();
       });
-      s.emit('get_leaderboard');
+      s.on('connect_error', () => {
+        setNetworkBackend('p2p');
+        setLeaderboardData(loadLocalLeaderboard());
+        s.disconnect();
+      });
       
       return () => {
         s.disconnect();
       };
     }
   }, [gameMode]);
+
+  useEffect(() => {
+    return () => {
+      cleanupNetwork();
+    };
+  }, [cleanupNetwork]);
 
   useEffect(() => {
     if (isGameStarted && appRef.current) {
@@ -134,11 +246,10 @@ function App() {
     p.onAttack = (lines) => {
       if (gameModeRef.current !== 'remote') {
         c.receiveGarbage(lines);
-      } else if (socketRef.current) {
-        socketRef.current.emit("game_action", {
-          room: roomRef.current,
-          type: "attack",
-          attack: lines
+      } else {
+        sendRemoteAction({
+          type: 'attack',
+          attack: lines,
         });
       }
     };
@@ -159,23 +270,22 @@ function App() {
       setTick(t => t + 1);
       // Don't sync if the game is over, this prevents dead engines from sending empty grids 
       // immediately upon restarting and confusing the opponent.
-      if (gameModeRef.current === 'remote' && socketRef.current) {
-         socketRef.current.emit("game_action", {
-           room: roomRef.current,
-           type: "sync",
-           state: {
-             grid: p.grid,
-             currentPiece: p.currentPiece,
-             holdPiece: p.holdPiece,
-             nextQueue: p.nextQueue,
-             score: p.score,
-             linesCleared: p.linesCleared,
-             combo: p.combo,
-             isGameOver: p.isGameOver,
-             b2b: p.b2b,
-             garbageQueue: p.garbageQueue
-           }
-         });
+      if (gameModeRef.current === 'remote') {
+        sendRemoteAction({
+          type: 'sync',
+          state: {
+            grid: p.grid,
+            currentPiece: p.currentPiece,
+            holdPiece: p.holdPiece,
+            nextQueue: p.nextQueue,
+            score: p.score,
+            linesCleared: p.linesCleared,
+            combo: p.combo,
+            isGameOver: p.isGameOver,
+            b2b: p.b2b,
+            garbageQueue: p.garbageQueue,
+          },
+        });
       }
     };
     c.onGameOver = () => {
@@ -185,13 +295,10 @@ function App() {
     c.onStateChange = () => setTick(t => t + 1);
 
     return [p, c];
-  }, [playSound, gameId]);
+  }, [playSound, gameId, sendRemoteAction]);
 
-  // Socket.IO listeners
+  // Remote listeners (Socket.IO & PeerJS P2P)
   useEffect(() => {
-    if (gameMode !== 'remote' || !socketRef.current) return;
-    const socket = socketRef.current;
-    
     const onGameOver = (data: { winner: string, loser: string }) => {
       // If we are the loser, we already know. But if we are the winner, we need to know.
       const isWinner = data.winner === playerName || data.winner === 'Player';
@@ -205,10 +312,13 @@ function App() {
         playerEngine.isGameOver = true;
         // playerEngine.onGameOver will handle the sound and bgm pause
       }
+      if (p2pRef.current) {
+        setLeaderboardData(recordLocalLeaderboard(data.winner, data.loser));
+      }
       setTick(t => t + 1);
     };
 
-    const onOpponentAction = (data: any) => {
+    const onOpponentAction = (data: GameActionPayload) => {
       if (data.type === 'sync' && data.state) {
         const s = data.state;
         cpuEngine.grid = s.grid;
@@ -237,6 +347,24 @@ function App() {
       setRemoteStatus('disconnected');
     };
 
+    remoteHandlersRef.current = {
+      onOpponentAction,
+      onGameOver,
+      onOpponentDisconnected,
+    };
+
+    if (p2pRef.current) {
+      p2pRef.current.updateCallbacks({
+        onOpponentAction,
+        onGameOver,
+        onOpponentDisconnected,
+      });
+    }
+
+    if (gameMode !== 'remote') return;
+    const socket = socketRef.current;
+    if (!socket) return;
+
     socket.on('opponent_action', onOpponentAction);
     socket.on('opponent_disconnected', onOpponentDisconnected);
     socket.on('game_over', onGameOver);
@@ -246,7 +374,7 @@ function App() {
       socket.off('opponent_disconnected', onOpponentDisconnected);
       socket.off('game_over', onGameOver);
     };
-  }, [gameMode, cpuEngine, playerEngine, playerName, opponentName]);
+  }, [gameMode, cpuEngine, playerEngine, playerName, opponentName, playSound]);
 
   useEffect(() => {
     bgmRef.current = new Audio('https://raw.githubusercontent.com/RahulShagri/OG-Tetris-Game/main/theme.mp3');
@@ -277,10 +405,9 @@ function App() {
   const arrInterval = useRef<Record<string, number | null>>({});
 
   const syncState = useCallback(() => {
-    if (gameModeRef.current === 'remote' && socketRef.current && playerEngine) {
-      socketRef.current.emit("game_action", {
-        room: roomRef.current,
-        type: "sync",
+    if (gameModeRef.current === 'remote' && playerEngine) {
+      sendRemoteAction({
+        type: 'sync',
         state: {
           grid: playerEngine.grid,
           currentPiece: playerEngine.currentPiece,
@@ -291,11 +418,11 @@ function App() {
           combo: playerEngine.combo,
           isGameOver: playerEngine.isGameOver,
           b2b: playerEngine.b2b,
-          garbageQueue: playerEngine.garbageQueue
-        }
+          garbageQueue: playerEngine.garbageQueue,
+        },
       });
     }
-  }, [playerEngine]);
+  }, [playerEngine, sendRemoteAction]);
 
   // Touch controls logic for DAS / ARR
   const handleTouchStart = (action: keyof KeyBindings) => {
@@ -443,8 +570,10 @@ function App() {
 
   const handleRestart = () => {
     if (gameModeRef.current === 'remote' && remoteStatus === 'disconnected') {
+      cleanupNetwork();
       setIsGameStarted(false);
       setGameMode('menu');
+      setLobbyView('none');
       return;
     }
     
@@ -458,11 +587,8 @@ function App() {
       bgmRef.current.play().catch(() => {});
     }
 
-    if (gameModeRef.current === 'remote' && socketRef.current && roomRef.current) {
-      socketRef.current.emit('game_action', {
-        room: roomRef.current,
-        type: 'restart'
-      });
+    if (gameModeRef.current === 'remote') {
+      sendRemoteAction({ type: 'restart' });
     }
   };
 
@@ -474,20 +600,29 @@ function App() {
   else if (playerEngine.isGameOver) winnerText = gameMode === 'remote' ? 'OPPONENT WINS' : 'CPU WINS';
   else if (cpuEngine.isGameOver) winnerText = 'PLAYER WINS';
 
-  // Report game result to server for leaderboard (remote games only)
+  // Report game result to server or peer for leaderboard (remote games only)
   useEffect(() => {
-    if (isGameOver && gameMode === 'remote' && socketRef.current && !gameResultReported.current) {
+    if (isGameOver && gameMode === 'remote' && !gameResultReported.current) {
       gameResultReported.current = true;
       const myName = playerName || 'Player';
       const theirName = opponentName || 'Opponent';
-      
-      // Only one player should report the result to avoid double increments.
-      // Easiest is to have the loser report it.
-      if (playerEngine.isGameOver) {
-        socketRef.current.emit('game_result', { winner: theirName, loser: myName, room: roomRef.current });
-      } else if (isOpponentDisconnected) {
-        // If the opponent disconnects, the remaining player reports the win.
-        socketRef.current.emit('game_result', { winner: myName, loser: theirName, room: roomRef.current });
+
+      if (socketRef.current) {
+        // Only one player should report the result to avoid double increments.
+        // Easiest is to have the loser report it.
+        if (playerEngine.isGameOver) {
+          socketRef.current.emit('game_result', { winner: theirName, loser: myName, room: roomRef.current });
+        } else if (isOpponentDisconnected) {
+          // If the opponent disconnects, the remaining player reports the win.
+          socketRef.current.emit('game_result', { winner: myName, loser: theirName, room: roomRef.current });
+        }
+      } else if (p2pRef.current) {
+        if (playerEngine.isGameOver) {
+          p2pRef.current.sendGameOver(theirName, myName);
+          setLeaderboardData(recordLocalLeaderboard(theirName, myName));
+        } else if (isOpponentDisconnected) {
+          setLeaderboardData(recordLocalLeaderboard(myName, theirName));
+        }
       }
     }
   }, [isGameOver, gameMode, playerEngine.isGameOver, isOpponentDisconnected, playerName, opponentName]);
@@ -637,25 +772,60 @@ function App() {
                   <button 
                     className="start-button" 
                     onClick={() => {
+                      cleanupNetwork();
+                      setRemoteError('');
                       setLobbyView('create');
                       const name = playerName || 'Player';
-                      socketRef.current = io();
-                      socketRef.current.emit('create_room', { name });
-                      
-                      socketRef.current.on('room_created', (data) => {
-                        roomRef.current = data.room;
-                        setGameMode('remote');
-                        setRemoteStatus('waiting');
-                      });
 
-                      socketRef.current.on('game_start', (data) => {
-                        setOpponentName(data.opponentName || 'Opponent');
-                        roomRef.current = data.room;
-                        setRemoteStatus('connected');
-                        keysPressed.current = {};
-                        if (appRef.current) appRef.current.focus();
-                        setIsGameStarted(true);
-                      });
+                      if (networkBackend === 'socket') {
+                        const socket = io();
+                        socketRef.current = socket;
+                        socket.emit('create_room', { name });
+                        
+                        socket.on('room_created', (data) => {
+                          roomRef.current = data.room;
+                          setRoomCode(data.room);
+                          setGameMode('remote');
+                          setRemoteStatus('waiting');
+                        });
+
+                        socket.on('game_start', (data) => {
+                          setOpponentName(data.opponentName || 'Opponent');
+                          roomRef.current = data.room;
+                          setRemoteStatus('connected');
+                          keysPressed.current = {};
+                          if (appRef.current) appRef.current.focus();
+                          setIsGameStarted(true);
+                        });
+                      } else {
+                        setIsConnecting(true);
+                        const client = new TetrisP2PClient({
+                          onRoomCreated: (code) => {
+                            roomRef.current = code;
+                            setRoomCode(code);
+                            setIsConnecting(false);
+                            setGameMode('remote');
+                            setRemoteStatus('waiting');
+                          },
+                          onGameStart: (room, oppName) => {
+                            setOpponentName(oppName || 'Opponent');
+                            roomRef.current = room;
+                            setRemoteStatus('connected');
+                            keysPressed.current = {};
+                            if (appRef.current) appRef.current.focus();
+                            setIsGameStarted(true);
+                          },
+                          onOpponentAction: (payload) => remoteHandlersRef.current.onOpponentAction(payload),
+                          onGameOver: (data) => remoteHandlersRef.current.onGameOver(data),
+                          onOpponentDisconnected: () => remoteHandlersRef.current.onOpponentDisconnected(),
+                          onError: (msg) => {
+                            setRemoteError(msg);
+                            setIsConnecting(false);
+                          },
+                        });
+                        p2pRef.current = client;
+                        client.createRoom(name);
+                      }
                     }}
                     style={{ backgroundColor: '#2196f3' }}
                   >
@@ -664,12 +834,19 @@ function App() {
                   <button 
                     className="start-button" 
                     onClick={() => {
+                      cleanupNetwork();
+                      setRemoteError('');
+                      setRoomCodeInput('');
                       setLobbyView('join');
-                      socketRef.current = io();
-                      socketRef.current.on('room_list', (rooms) => {
-                        setAvailableRooms(rooms);
-                      });
-                      socketRef.current.emit('list_rooms');
+
+                      if (networkBackend === 'socket') {
+                        const socket = io();
+                        socketRef.current = socket;
+                        socket.on('room_list', (rooms) => {
+                          setAvailableRooms(rooms);
+                        });
+                        socket.emit('list_rooms');
+                      }
                     }}
                     style={{ backgroundColor: '#4caf50' }}
                   >
@@ -685,7 +862,9 @@ function App() {
                   ⚙️ Settings
                 </button>
 
-                
+                <p style={{ color: '#8aa4c8', fontSize: '0.8rem', margin: '4px 0 0' }}>
+                  {networkBackend === 'p2p' ? '🌐 Online Mode: P2P (Room Code)' : '🔌 Online Mode: Local Server'}
+                </p>
 
               </div>
             )}
@@ -693,76 +872,46 @@ function App() {
             {/* Create Room Panel - Waiting State */}
             {lobbyView === 'create' && (
               <div style={{ marginTop: '20px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-                <p style={{ color: '#ff9800', fontSize: '1.1rem' }}>
-                  Waiting for opponent...
-                </p>
-                <button 
-                  className="start-button" 
-                  onClick={() => {
-                    playerEngine.reset();
-                    cpuEngine.reset();
-                    setGameId(id => id + 1);
-                    setLobbyView('none');
-                    setGameMode('menu');
-                    setRemoteStatus('disconnected');
-                    if (socketRef.current) socketRef.current.disconnect();
-                  }}
-                  style={{ backgroundColor: '#555', padding: '8px 16px', fontSize: '0.9rem' }}
-                >
-                  ← Back
-                </button>
-              </div>
-            )}
-
-            {/* Join Room Panel - Room List */}
-            {lobbyView === 'join' && (
-              <div style={{ marginTop: '20px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-                <h3 style={{ color: '#fff', margin: 0 }}>Available Rooms</h3>
-                {remoteError && <p style={{ color: '#f44336', margin: 0 }}>{remoteError}</p>}
-                <div style={{ 
-                  width: '280px', maxHeight: '200px', overflowY: 'auto',
-                  backgroundColor: '#1a1a2e', borderRadius: '8px', border: '1px solid #444'
-                }}>
-                  {availableRooms.length === 0 ? (
-                    <p style={{ color: '#888', textAlign: 'center', padding: '20px' }}>No rooms available</p>
-                  ) : (
-                    availableRooms.map(room => (
-                      <div 
-                        key={room.code}
+                {remoteError ? (
+                  <p style={{ color: '#f44336', fontSize: '0.95rem', margin: 0 }}>{remoteError}</p>
+                ) : (
+                  <p style={{ color: '#ff9800', fontSize: '1.1rem', margin: 0 }}>
+                    {isConnecting ? 'Creating room...' : 'Waiting for opponent...'}
+                  </p>
+                )}
+                {roomCode && (
+                  <div style={{
+                    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px',
+                    backgroundColor: '#1a1a2e', border: '1px solid #445', borderRadius: '10px',
+                    padding: '14px 20px', minWidth: '240px'
+                  }}>
+                    <span style={{ color: '#aaa', fontSize: '0.8rem' }}>ROOM CODE</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <strong style={{ fontSize: '1.8rem', letterSpacing: '4px', color: '#4fc3f7' }}>
+                        {roomCode}
+                      </strong>
+                      <button
+                        type="button"
                         onClick={() => {
-                          const name = playerName || 'Player';
-                          setGameMode('remote');
-                          setRemoteError('');
-
-                          socketRef.current!.on('join_error', (data) => {
-                            setRemoteError(data.message);
-                          });
-
-                          socketRef.current!.on('game_start', (data) => {
-                            setOpponentName(data.opponentName || 'Opponent');
-                            roomRef.current = data.room;
-                            setRemoteStatus('connected');
-                            keysPressed.current = {};
-                            if (appRef.current) appRef.current.focus();
-                            setIsGameStarted(true);
-                          });
-
-                          socketRef.current!.emit('join_room', { name, room: room.code });
+                          navigator.clipboard?.writeText(roomCode).then(() => {
+                            setCopiedCode(true);
+                            setTimeout(() => setCopiedCode(false), 1800);
+                          }).catch(() => {});
                         }}
-                        style={{ 
-                          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                          padding: '12px 16px', borderBottom: '1px solid #333',
-                          cursor: 'pointer', color: '#fff', transition: 'background 0.15s'
+                        style={{
+                          padding: '6px 10px', fontSize: '0.8rem', borderRadius: '6px',
+                          border: '1px solid #4fc3f7', backgroundColor: copiedCode ? '#2e7d32' : '#1e3a5f',
+                          color: '#fff', cursor: 'pointer'
                         }}
-                        onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#2a2a4e')}
-                        onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                       >
-                        <span style={{ fontWeight: 'bold' }}>{room.hostName}</span>
-                        <span style={{ color: '#4caf50', fontSize: '0.85rem' }}>JOIN ▶</span>
-                      </div>
-                    ))
-                  )}
-                </div>
+                        {copiedCode ? 'Copied!' : 'Copy'}
+                      </button>
+                    </div>
+                    <span style={{ color: '#889', fontSize: '0.75rem' }}>
+                      Share this code with your opponent
+                    </span>
+                  </div>
+                )}
                 <button 
                   className="start-button" 
                   onClick={() => {
@@ -772,10 +921,138 @@ function App() {
                     setLobbyView('none');
                     setRemoteError('');
                     setGameMode('menu');
-                    if (socketRef.current) {
-                      socketRef.current.disconnect();
-                      socketRef.current = null;
-                    }
+                    setRemoteStatus('disconnected');
+                    cleanupNetwork();
+                  }}
+                  style={{ backgroundColor: '#555', padding: '8px 16px', fontSize: '0.9rem' }}
+                >
+                  ← Back
+                </button>
+              </div>
+            )}
+
+            {/* Join Room Panel - Room List (Socket) or Room Code Input (P2P) */}
+            {lobbyView === 'join' && (
+              <div style={{ marginTop: '20px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
+                <h3 style={{ color: '#fff', margin: 0 }}>
+                  {networkBackend === 'p2p' ? 'Enter Room Code' : 'Available Rooms'}
+                </h3>
+                {remoteError && <p style={{ color: '#f44336', margin: 0, fontSize: '0.9rem' }}>{remoteError}</p>}
+
+                {networkBackend === 'p2p' ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const code = roomCodeInput.trim().toUpperCase();
+                      if (!code || isConnecting) return;
+                      cleanupNetwork();
+                      setRemoteError('');
+                      setIsConnecting(true);
+                      const name = playerName || 'Player';
+                      const client = new TetrisP2PClient({
+                        onGameStart: (room, oppName) => {
+                          setOpponentName(oppName || 'Opponent');
+                          roomRef.current = room;
+                          setIsConnecting(false);
+                          setGameMode('remote');
+                          setRemoteStatus('connected');
+                          keysPressed.current = {};
+                          if (appRef.current) appRef.current.focus();
+                          setIsGameStarted(true);
+                        },
+                        onOpponentAction: (payload) => remoteHandlersRef.current.onOpponentAction(payload),
+                        onGameOver: (data) => remoteHandlersRef.current.onGameOver(data),
+                        onOpponentDisconnected: () => remoteHandlersRef.current.onOpponentDisconnected(),
+                        onError: (msg) => {
+                          setRemoteError(msg);
+                          setIsConnecting(false);
+                          setGameMode('menu');
+                        },
+                      });
+                      p2pRef.current = client;
+                      client.joinRoom(code, name);
+                    }}
+                    style={{ display: 'flex', gap: '8px', alignItems: 'center' }}
+                  >
+                    <input
+                      type="text"
+                      placeholder="6-CHAR CODE"
+                      value={roomCodeInput}
+                      onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
+                      maxLength={8}
+                      autoFocus
+                      style={{
+                        padding: '10px 14px', fontSize: '1.1rem', letterSpacing: '3px',
+                        borderRadius: '8px', border: '2px solid #555', backgroundColor: '#222',
+                        color: '#fff', textAlign: 'center', width: '170px', textTransform: 'uppercase',
+                        outline: 'none'
+                      }}
+                    />
+                    <button
+                      type="submit"
+                      className="start-button"
+                      disabled={isConnecting || !roomCodeInput.trim()}
+                      style={{ backgroundColor: '#4caf50', padding: '10px 18px', fontSize: '1rem' }}
+                    >
+                      {isConnecting ? 'Joining...' : 'JOIN'}
+                    </button>
+                  </form>
+                ) : (
+                  <div style={{ 
+                    width: '280px', maxHeight: '200px', overflowY: 'auto',
+                    backgroundColor: '#1a1a2e', borderRadius: '8px', border: '1px solid #444'
+                  }}>
+                    {availableRooms.length === 0 ? (
+                      <p style={{ color: '#888', textAlign: 'center', padding: '20px' }}>No rooms available</p>
+                    ) : (
+                      availableRooms.map(room => (
+                        <div 
+                          key={room.code}
+                          onClick={() => {
+                            const name = playerName || 'Player';
+                            setGameMode('remote');
+                            setRemoteError('');
+
+                            socketRef.current!.on('join_error', (data) => {
+                              setRemoteError(data.message);
+                            });
+
+                            socketRef.current!.on('game_start', (data) => {
+                              setOpponentName(data.opponentName || 'Opponent');
+                              roomRef.current = data.room;
+                              setRemoteStatus('connected');
+                              keysPressed.current = {};
+                              if (appRef.current) appRef.current.focus();
+                              setIsGameStarted(true);
+                            });
+
+                            socketRef.current!.emit('join_room', { name, room: room.code });
+                          }}
+                          style={{ 
+                            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                            padding: '12px 16px', borderBottom: '1px solid #333',
+                            cursor: 'pointer', color: '#fff', transition: 'background 0.15s'
+                          }}
+                          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#2a2a4e')}
+                          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                        >
+                          <span style={{ fontWeight: 'bold' }}>{room.hostName}</span>
+                          <span style={{ color: '#4caf50', fontSize: '0.85rem' }}>JOIN ▶</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+                <button 
+                  className="start-button" 
+                  onClick={() => {
+                    playerEngine.reset();
+                    cpuEngine.reset();
+                    setGameId(id => id + 1);
+                    setLobbyView('none');
+                    setRemoteError('');
+                    setGameMode('menu');
+                    cleanupNetwork();
                   }}
                   style={{ backgroundColor: '#555', padding: '8px 16px', fontSize: '0.9rem' }}
                 >
@@ -937,10 +1214,9 @@ function App() {
                   setLobbyView('none');
                   setIsGameStarted(false);
                   setGameMode('menu');
+                  setRemoteStatus('disconnected');
                   setGameId(id => id + 1);
-                  if (socketRef.current && gameMode === 'remote') {
-                    socketRef.current.disconnect();
-                  }
+                  cleanupNetwork();
                 }}
               >
                 RETURN TO MENU
