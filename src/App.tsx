@@ -55,6 +55,14 @@ function recordLocalLeaderboard(winner: string, loser: string): LeaderboardEntry
   return loadLocalLeaderboard();
 }
 
+function clearLocalLeaderboard(): void {
+  try {
+    localStorage.removeItem(LOCAL_LEADERBOARD_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 const DAS_DELAY = 170; // Delayed Auto Shift
 const ARR_INTERVAL = 30; // Auto Repeat Rate
 
@@ -668,7 +676,48 @@ function App() {
             <h1 className="title">Modern 1v1 Tetris</h1>
             {!isSettingsOpen && (
               <div style={{ marginTop: '20px', width: '100%', maxWidth: '500px' }}>
-                <h3 style={{ color: '#ff9800', textAlign: 'center', marginBottom: '10px' }}>🏆 Leaderboard</h3>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', marginBottom: '10px' }}>
+                  <h3 style={{ color: '#ff9800', textAlign: 'center', margin: 0 }}>🏆 Leaderboard</h3>
+                  {leaderboardData.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!window.confirm('리더보드 기록을 초기화할까요?')) return;
+                        if (networkBackend === 'socket') {
+                          const s = io({ reconnection: false, timeout: 1500 });
+                          s.on('connect', () => {
+                            s.emit('reset_leaderboard');
+                          });
+                          s.on('leaderboard_data', (data) => {
+                            setLeaderboardData(data);
+                            s.disconnect();
+                          });
+                          s.on('connect_error', () => {
+                            clearLocalLeaderboard();
+                            setLeaderboardData([]);
+                            s.disconnect();
+                          });
+                        } else {
+                          clearLocalLeaderboard();
+                          setLeaderboardData([]);
+                        }
+                      }}
+                      style={{
+                        position: 'absolute',
+                        right: 0,
+                        padding: '4px 10px',
+                        fontSize: '0.75rem',
+                        borderRadius: '6px',
+                        border: '1px solid #666',
+                        backgroundColor: '#2a2a3e',
+                        color: '#ccc',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
                 <div style={{ 
                   overflow: 'hidden',
                   backgroundColor: '#1a1a2e', borderRadius: '8px', border: '1px solid #444',

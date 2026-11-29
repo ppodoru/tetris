@@ -174,6 +174,15 @@ io.on("connection", (socket) => {
     socket.emit("leaderboard_data", sorted);
   });
 
+  // Reset leaderboard
+  socket.on("reset_leaderboard", () => {
+    leaderboard = {};
+    saveLeaderboard(leaderboard);
+    resultRecordedRooms.clear();
+    console.log("Leaderboard reset by:", socket.id);
+    io.emit("leaderboard_data", []);
+  });
+
   // Handle disconnecting (before rooms are cleared)
   socket.on("disconnecting", () => {
     for (const room of socket.rooms) {
