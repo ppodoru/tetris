@@ -31,19 +31,7 @@ declare global {
   }
 }
 
-export type SyncedEngineState = Pick<
-  TetrisEngine,
-  | 'grid'
-  | 'currentPiece'
-  | 'holdPiece'
-  | 'nextQueue'
-  | 'score'
-  | 'linesCleared'
-  | 'combo'
-  | 'isGameOver'
-  | 'b2b'
-  | 'garbageQueue'
->;
+export type SyncedEngineState = ReturnType<TetrisEngine['getSyncSnapshot']>;
 
 export interface SyncPayload {
   type: 'sync';
@@ -59,21 +47,29 @@ export interface RestartPayload {
   type: 'restart';
 }
 
-export type GameActionPayload = SyncPayload | AttackPayload | RestartPayload;
+export interface RematchRequestPayload {
+  type: 'rematch_request';
+}
+
+export type GameActionPayload =
+  | SyncPayload
+  | AttackPayload
+  | RestartPayload
+  | RematchRequestPayload;
 
 type P2PMessage =
   | { kind: 'hello'; name: string }
   | { kind: 'game_start'; room: string; opponentName: string }
   | { kind: 'room_full' }
   | { kind: 'game_action'; payload: GameActionPayload }
-  | { kind: 'game_over'; winner: string; loser: string }
+  | { kind: 'game_over'; winner: string; loser: string; senderLost: boolean }
   | { kind: 'leave' };
 
 export interface P2PCallbacks {
   onRoomCreated?: (code: string) => void;
   onGameStart: (room: string, opponentName: string) => void;
   onOpponentAction: (payload: GameActionPayload) => void;
-  onGameOver: (data: { winner: string; loser: string }) => void;
+  onGameOver: (data: { winner: string; loser: string; localWon: boolean }) => void;
   onOpponentDisconnected: () => void;
   onError: (message: string) => void;
 }
@@ -111,7 +107,7 @@ export class TetrisP2PClient {
 
   createRoom(playerName: string) {
     if (!window.Peer) {
-      this.callbacks.onError('P2P module failed to load. Check your internet connection.');
+      this.callbacks.onError('P2P 모듈을 불러오지 못했습니다. 인터넷 연결을 확인하세요.');
       return;
     }
 
@@ -149,19 +145,19 @@ export class TetrisP2PClient {
         this.createRoom(playerName);
         return;
       }
-      this.callbacks.onError(`Connection error: ${err.type || 'unknown'}`);
+      this.callbacks.onError(`연결 오류: ${err.type || 'unknown'}`);
     });
   }
 
   joinRoom(rawCode: string, playerName: string) {
     if (!window.Peer) {
-      this.callbacks.onError('P2P module failed to load. Check your internet connection.');
+      this.callbacks.onError('P2P 모듈을 불러오지 못했습니다. 인터넷 연결을 확인하세요.');
       return;
     }
 
     const code = rawCode.trim().toUpperCase();
     if (!/^[A-Z0-9]{4,8}$/.test(code)) {
-      this.callbacks.onError('Please enter a valid room code.');
+      this.callbacks.onError('유효한 방 코드를 입력해 주세요.');
       return;
     }
 
@@ -170,7 +166,7 @@ export class TetrisP2PClient {
 
     this.connectTimeout = window.setTimeout(() => {
       if (!this.conn?.open && !this.destroyed) {
-        this.callbacks.onError('Room not found or connection timed out.');
+        this.callbacks.onError('방을 찾을 수 없거나 연결 시간이 초과되었습니다.');
         this.disconnect();
       }
     }, 12000);
@@ -186,9 +182,9 @@ export class TetrisP2PClient {
       if (this.destroyed) return;
       this.clearConnectTimeout();
       if (err.type === 'peer-unavailable') {
-        this.callbacks.onError('Room not found. Check the room code.');
+        this.callbacks.onError('방을 찾을 수 없습니다. 방 코드를 다시 확인하세요.');
       } else {
-        this.callbacks.onError(`Connection error: ${err.type || 'unknown'}`);
+        this.callbacks.onError(`연결 오류: ${err.type || 'unknown'}`);
       }
     });
   }
@@ -225,19 +221,26 @@ export class TetrisP2PClient {
         case 'game_start':
           if (!isHost) {
             this.clearConnectTimeout();
-            this.callbacks.onGameStart(raw.room || roomCode, (raw.opponentName || 'Player 1').slice(0, 16));
+            this.callbacks.onGameStart(
+              raw.room || roomCode,
+              (raw.opponentName || 'Player 1').slice(0, 16)
+            );
           }
           break;
         case 'room_full':
           this.clearConnectTimeout();
-          this.callbacks.onError('Room is already full.');
+          this.callbacks.onError('이미 인원이 가득 찬 방입니다.');
           this.disconnect();
           break;
         case 'game_action':
           this.callbacks.onOpponentAction(raw.payload);
           break;
         case 'game_over':
-          this.callbacks.onGameOver({ winner: raw.winner, loser: raw.loser });
+          this.callbacks.onGameOver({
+            winner: raw.winner,
+            loser: raw.loser,
+            localWon: Boolean(raw.senderLost),
+          });
           break;
         case 'leave':
           this.callbacks.onOpponentDisconnected();
@@ -266,7 +269,12 @@ export class TetrisP2PClient {
 
   sendGameOver(winner: string, loser: string) {
     if (this.conn?.open) {
-      this.conn.send({ kind: 'game_over', winner, loser } satisfies P2PMessage);
+      this.conn.send({
+        kind: 'game_over',
+        winner,
+        loser,
+        senderLost: true,
+      } satisfies P2PMessage);
     }
   }
 

@@ -1,68 +1,59 @@
 :root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
+  --bg-deep: #070914;
+  --bg-radial-a: rgba(0, 229, 255, 0.12);
+  --bg-radial-b: rgba(192, 72, 255, 0.13);
+  --surface: rgba(16, 21, 40, 0.78);
+  --surface-strong: rgba(12, 16, 32, 0.92);
+  --border-subtle: rgba(148, 174, 225, 0.18);
+  --border-glow: rgba(0, 229, 255, 0.45);
+  --text-main: #f3f6ff;
+  --text-muted: #93a1c2;
+  --accent-cyan: #00e5ff;
+  --accent-pink: #ff3366;
+  --accent-purple: #c048ff;
+  --accent-gold: #ffd600;
+  --accent-green: #00e676;
 
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
-
+  font-family: 'Inter', 'Pretendard', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.45;
+  color-scheme: dark;
+  color: var(--text-main);
+  background-color: var(--bg-deep);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-a:hover {
-  color: #535bf2;
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
-  display: flex;
-  place-items: center;
-  min-width: 320px;
+  padding: 0;
   min-height: 100vh;
-}
-
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
+  background-color: var(--bg-deep);
+  background-image:
+    radial-gradient(circle at 18% 15%, var(--bg-radial-a), transparent 42%),
+    radial-gradient(circle at 82% 85%, var(--bg-radial-b), transparent 45%),
+    linear-gradient(180deg, #080b18 0%, #050710 100%);
+  background-attachment: fixed;
+  color: var(--text-main);
+  overflow-x: hidden;
 }
 
 button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
   font-family: inherit;
-  background-color: #1a1a1a;
+  color: inherit;
   cursor: pointer;
-  transition: border-color 0.25s;
-}
-button:hover {
-  border-color: #646cff;
-}
-button:focus,
-button:focus-visible {
-  outline: 4px auto -webkit-focus-ring-color;
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    color: #213547;
-    background-color: #ffffff;
-  }
-  a:hover {
-    color: #747bff;
-  }
-  button {
-    background-color: #f9f9f9;
-  }
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
 }

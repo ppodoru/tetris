@@ -1,0 +1,52 @@
+import React from 'react';
+import type { GameMode } from '../constants';
+
+interface PauseModalProps {
+  gameMode: GameMode;
+  onResume: () => void;
+  onRestart: () => void;
+  onOpenSettings: () => void;
+  onQuitToMenu: () => void;
+}
+
+const PauseModal: React.FC<PauseModalProps> = ({
+  gameMode,
+  onResume,
+  onRestart,
+  onOpenSettings,
+  onQuitToMenu,
+}) => {
+  const isRemote = gameMode === 'remote';
+
+  return (
+    <div className="modal-backdrop">
+      <div className="glass-modal pause-modal">
+        <h2>{isRemote ? 'MATCH MENU' : 'PAUSED'}</h2>
+        <p className="pause-hint">
+          {isRemote
+            ? '온라인 대전 중에는 보드가 멈추지 않습니다.'
+            : '게임이 일시정지되었습니다. ESC 또는 계속하기를 눌러 재개하세요.'}
+        </p>
+
+        <div className="pause-actions">
+          <button type="button" className="btn-primary" onClick={onResume}>
+            ▶ 계속하기
+          </button>
+          {!isRemote && (
+            <button type="button" className="btn-accent blue" onClick={onRestart}>
+              ↻ 처음부터 다시
+            </button>
+          )}
+          <button type="button" className="btn-ghost" onClick={onOpenSettings}>
+            ⚙️ 설정 (키/감도/오디오)
+          </button>
+          <button type="button" className="btn-danger" onClick={onQuitToMenu}>
+            ✕ 메뉴로 나가기
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default PauseModal;

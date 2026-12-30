@@ -1,42 +1,135 @@
-
-import React, { useEffect, useRef, useCallback } from 'react';
-import { TetrisEngine } from '../engine';
+import React, { useEffect, useRef, useImperativeHandle, forwardRef, useState } from 'react';
+import type { TetrisEngine, ClearEvent, HardDropEvent, LockCell } from '../engine';
 import type { PieceType } from '../constants';
-import { BLOCK_SIZE, COLS, ROWS, COLORS, SHAPES } from '../constants';
+import { BLOCK_SIZE, COLS, ROWS, COLORS, GLOW_COLORS, SHAPES } from '../constants';
+
+export interface BoardFxHandle {
+  triggerHardDrop: (evt: HardDropEvent) => void;
+  triggerClear: (evt: ClearEvent) => void;
+  triggerLock: (cells: LockCell[]) => void;
+  triggerGarbageHit: (lines: number) => void;
+  resetFx: () => void;
+}
 
 interface TetrisBoardProps {
   engine: TetrisEngine;
+  title: string;
+  subtitle?: string;
+  isBattle: boolean;
+  elapsedSec: number;
+  sprintTarget?: number;
+  isCompact?: boolean;
+  countdown?: number | null;
 }
 
-const PiecePreview: React.FC<{ type: PieceType | null }> = ({ type }) => {
-  if (!type) return <div className="mini-grid" />;
-  
-  const shape = SHAPES[type][0]; // Show spawn rotation
-  const previewBlockSize = 15;
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+interface DropTrail {
+  x: number;
+  fromY: number;
+  toY: number;
+  color: string;
+  createdAt: number;
+}
+
+interface RowFlash {
+  y: number;
+  color: string;
+  createdAt: number;
+}
+
+interface LockFlash {
+  cells: LockCell[];
+  createdAt: number;
+}
+
+interface CalloutItem {
+  id: number;
+  title: string;
+  sub?: string;
+  accent: string;
+  createdAt: number;
+}
+
+// Precisely crop a piece shape to its non-empty bounding box so previews sit dead-center
+function getTrimmedShape(type: PieceType): number[][] {
+  const shape = SHAPES[type][0];
+  let minR = shape.length;
+  let maxR = -1;
+  let minC = shape[0].length;
+  let maxC = -1;
+
+  for (let r = 0; r < shape.length; r++) {
+    for (let c = 0; c < shape[r].length; c++) {
+      if (shape[r][c]) {
+        minR = Math.min(minR, r);
+        maxR = Math.max(maxR, r);
+        minC = Math.min(minC, c);
+        maxC = Math.max(maxC, c);
+      }
+    }
+  }
+
+  const trimmed: number[][] = [];
+  for (let r = minR; r <= maxR; r++) {
+    trimmed.push(shape[r].slice(minC, maxC + 1));
+  }
+  return trimmed;
+}
+
+const PiecePreview: React.FC<{
+  type: PieceType | null;
+  dimmed?: boolean;
+  size?: number;
+}> = ({ type, dimmed = false, size = 15 }) => {
+  if (!type) {
+    return <div className="mini-grid empty" />;
+  }
+
+  const shape = getTrimmedShape(type);
+  const color = COLORS[type];
+  const glow = GLOW_COLORS[type];
 
   return (
-    <div className="mini-grid" style={{ 
-      position: 'relative', 
-      width: '80px', 
-      height: '60px',
-      display: 'flex',
-      justifyContent: 'center',
-      alignItems: 'center'
-    }}>
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: `repeat(${shape[0].length}, ${previewBlockSize}px)`,
-        gridTemplateRows: `repeat(${shape.length}, ${previewBlockSize}px)`,
-        gap: '1px'
-      }}>
-        {shape.map((row, y) => 
+    <div className={`mini-grid ${dimmed ? 'dimmed' : ''}`}>
+      <div
+        className="mini-piece"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: `repeat(${shape[0].length}, ${size}px)`,
+          gridTemplateRows: `repeat(${shape.length}, ${size}px)`,
+          gap: '2px',
+        }}
+      >
+        {shape.map((row, y) =>
           row.map((cell, x) => (
-            <div key={`${x}-${y}`} style={{
-              width: previewBlockSize,
-              height: previewBlockSize,
-              backgroundColor: cell ? COLORS[type] : 'transparent',
-              border: cell ? '1px solid rgba(0,0,0,0.3)' : 'none'
-            }} />
+            <div
+              key={`${x}-${y}`}
+              className={cell ? 'mini-cell' : 'mini-cell-empty'}
+              style={
+                cell
+                  ? {
+                      width: size,
+                      height: size,
+                      background: dimmed
+                        ? '#555b6e'
+                        : `linear-gradient(145deg, ${color}, ${color}bb)`,
+                      boxShadow: dimmed
+                        ? 'none'
+                        : `inset 2px 2px 0 rgba(255,255,255,0.35), inset -2px -2px 0 rgba(0,0,0,0.35), 0 0 8px ${glow}`,
+                    }
+                  : { width: size, height: size }
+              }
+            />
           ))
         )}
       </div>
@@ -44,120 +137,552 @@ const PiecePreview: React.FC<{ type: PieceType | null }> = ({ type }) => {
   );
 };
 
-const TetrisBoard: React.FC<TetrisBoardProps> = ({ engine }) => {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+function drawStyledBlock(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  color: string,
+  isGarbage = false,
+  alpha = 1,
+  darken = 0
+) {
+  if (y < 0) return;
+  const px = x * BLOCK_SIZE;
+  const py = y * BLOCK_SIZE;
+  const pad = 1;
+  const sz = BLOCK_SIZE - pad * 2;
 
-  const draw = useCallback(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
 
-    // Clear canvas
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  // Base fill with subtle vertical gradient
+  const grad = ctx.createLinearGradient(px, py, px, py + BLOCK_SIZE);
+  if (isGarbage) {
+    grad.addColorStop(0, '#7a8296');
+    grad.addColorStop(1, '#484f61');
+  } else {
+    grad.addColorStop(0, color);
+    grad.addColorStop(1, color);
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(px + pad, py + pad, sz, sz);
 
-    // Helper to draw a 3D looking block
-    const drawBlock = (x: number, y: number, color: string) => {
-      const px = x * BLOCK_SIZE;
-      const py = y * BLOCK_SIZE;
-      ctx.fillStyle = color;
-      ctx.fillRect(px, py, BLOCK_SIZE, BLOCK_SIZE);
-      ctx.fillStyle = 'rgba(255,255,255,0.3)';
-      ctx.fillRect(px, py, BLOCK_SIZE, 3);
-      ctx.fillRect(px, py, 3, BLOCK_SIZE);
-      ctx.fillStyle = 'rgba(0,0,0,0.3)';
-      ctx.fillRect(px, py + BLOCK_SIZE - 3, BLOCK_SIZE, 3);
-      ctx.fillRect(px + BLOCK_SIZE - 3, py, 3, BLOCK_SIZE);
+  // Subtle dark tint for depth (or lock delay progress)
+  if (darken > 0) {
+    ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.65, darken)})`;
+    ctx.fillRect(px + pad, py + pad, sz, sz);
+  }
+
+  // Top / Left glossy bevel
+  ctx.fillStyle = isGarbage ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.38)';
+  ctx.fillRect(px + pad, py + pad, sz, 3);
+  ctx.fillRect(px + pad, py + pad, 3, sz);
+
+  // Bottom / Right shadow bevel
+  ctx.fillStyle = 'rgba(0,0,0,0.38)';
+  ctx.fillRect(px + pad, py + BLOCK_SIZE - pad - 3, sz, 3);
+  ctx.fillRect(px + BLOCK_SIZE - pad - 3, py + pad, 3, sz);
+
+  // Inner subtle core shine
+  ctx.fillStyle = isGarbage ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.14)';
+  ctx.fillRect(px + 6, py + 6, BLOCK_SIZE - 12, BLOCK_SIZE - 12);
+
+  ctx.restore();
+}
+
+const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
+  ({ engine, title, subtitle, isBattle, elapsedSec, sprintTarget, isCompact = false, countdown }, ref) => {
+    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const frameRef = useRef<HTMLDivElement>(null);
+    const particlesRef = useRef<Particle[]>([]);
+    const trailsRef = useRef<DropTrail[]>([]);
+    const rowFlashesRef = useRef<RowFlash[]>([]);
+    const lockFlashesRef = useRef<LockFlash[]>([]);
+    const bounceRef = useRef<number>(0);
+    const shakeRef = useRef<number>(0);
+    const calloutIdRef = useRef<number>(1);
+    const [callouts, setCallouts] = useState<CalloutItem[]>([]);
+
+    const pushCallout = (titleText: string, subText: string | undefined, accent: string) => {
+      const id = calloutIdRef.current++;
+      const item: CalloutItem = {
+        id,
+        title: titleText,
+        sub: subText,
+        accent,
+        createdAt: performance.now(),
+      };
+      setCallouts((prev) => [...prev.slice(-2), item]);
+      window.setTimeout(() => {
+        setCallouts((prev) => prev.filter((c) => c.id !== id));
+      }, 1350);
     };
 
-    // Draw grid
-    engine.grid.forEach((row, y) => {
-      row.forEach((cell, x) => {
-        if (cell) {
-          drawBlock(x, y, cell === 'G' ? '#888' : COLORS[cell as PieceType]);
+    useImperativeHandle(ref, () => ({
+      triggerHardDrop(evt: HardDropEvent) {
+        const now = performance.now();
+        const color = COLORS[evt.piece.type];
+        // Find top-most block per column in piece for clean vertical trails
+        const colTops = new Map<number, number>();
+        evt.piece.shape.forEach((row, rIdx) => {
+          row.forEach((cell, cIdx) => {
+            if (cell) {
+              const col = evt.piece.x + cIdx;
+              const prev = colTops.get(col);
+              if (prev === undefined || rIdx < prev) {
+                colTops.set(col, rIdx);
+              }
+            }
+          });
+        });
+
+        colTops.forEach((rIdx, col) => {
+          trailsRef.current.push({
+            x: col,
+            fromY: Math.max(0, evt.fromY + rIdx),
+            toY: evt.toY + rIdx + 1,
+            color,
+            createdAt: now,
+          });
+        });
+
+        // Subtle downward thump proportional to drop distance
+        const dist = evt.toY - evt.fromY;
+        if (dist >= 2) {
+          bounceRef.current = Math.min(7, 2.5 + dist * 0.25);
         }
-      });
-    });
+      },
 
-    // Draw ghost piece
-    if (engine.currentPiece && !engine.isGameOver) {
-      const ghostY = engine.getGhostY();
-      engine.currentPiece.shape.forEach((row, rIdx) => {
-        row.forEach((cell, cIdx) => {
-          if (cell) {
-            const px = (engine.currentPiece!.x + cIdx) * BLOCK_SIZE;
-            const py = (ghostY + rIdx) * BLOCK_SIZE;
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
-            ctx.fillRect(px, py, BLOCK_SIZE, BLOCK_SIZE);
-            ctx.strokeStyle = COLORS[engine.currentPiece!.type];
-            ctx.lineWidth = 2;
-            ctx.strokeRect(px + 1, py + 1, BLOCK_SIZE - 2, BLOCK_SIZE - 2);
+      triggerLock(cells: LockCell[]) {
+        lockFlashesRef.current.push({
+          cells,
+          createdAt: performance.now(),
+        });
+      },
+
+      triggerClear(evt: ClearEvent) {
+        const now = performance.now();
+        const accentColor = evt.isPerfectClear
+          ? '#ffd600'
+          : evt.isTSpin || evt.isTSpinMini
+            ? '#d966ff'
+            : evt.lines >= 4
+              ? '#00e5ff'
+              : '#ffffff';
+
+        // Spawn row flashes & shatter particles
+        evt.clearedRows.forEach((rowIdx) => {
+          rowFlashesRef.current.push({
+            y: rowIdx,
+            color: accentColor,
+            createdAt: now,
+          });
+
+          for (let c = 0; c < COLS; c++) {
+            const count = evt.lines >= 4 || evt.isTSpin ? 4 : 2;
+            for (let k = 0; k < count; k++) {
+              const angle = (Math.random() - 0.5) * Math.PI * 1.4 - Math.PI / 2;
+              const speed = 1.6 + Math.random() * 4.5;
+              particlesRef.current.push({
+                x: (c + 0.5) * BLOCK_SIZE,
+                y: (rowIdx + 0.5) * BLOCK_SIZE,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed - 1.2,
+                size: 3 + Math.random() * 4.5,
+                color: Math.random() < 0.3 ? '#ffffff' : COLORS[evt.pieceType],
+                life: 1,
+                maxLife: 420 + Math.random() * 280,
+              });
+            }
+          }
+        });
+
+        // Screen punch on heavy clears
+        if (evt.lines >= 4 || evt.isTSpin || evt.isPerfectClear) {
+          shakeRef.current = Math.max(shakeRef.current, evt.isPerfectClear ? 9 : 5);
+        }
+
+        // Build callout text
+        let mainLabel = '';
+        if (evt.isPerfectClear) {
+          mainLabel = 'PERFECT CLEAR!';
+        } else if (evt.isTSpin) {
+          const names = ['T-SPIN', 'T-SPIN SINGLE', 'T-SPIN DOUBLE', 'T-SPIN TRIPLE'];
+          mainLabel = names[evt.lines] || 'T-SPIN';
+        } else if (evt.isTSpinMini) {
+          mainLabel = evt.lines > 0 ? `T-SPIN MINI ${evt.lines === 2 ? 'DOUBLE' : 'SINGLE'}` : 'T-SPIN MINI';
+        } else if (evt.lines === 4) {
+          mainLabel = 'TETRIS!';
+        } else if (evt.lines === 3) {
+          mainLabel = 'TRIPLE';
+        } else if (evt.lines === 2) {
+          mainLabel = 'DOUBLE';
+        }
+
+        const subParts: string[] = [];
+        if (evt.isB2B) subParts.push(`B2B ×${evt.b2bCount}`);
+        if (evt.combo > 0) subParts.push(`${evt.combo} COMBO`);
+        if (evt.attack > 0 && isBattle) subParts.push(`+${evt.attack} ATK`);
+
+        if (mainLabel || subParts.length > 0) {
+          pushCallout(
+            mainLabel || `${evt.combo} COMBO!`,
+            mainLabel ? subParts.join(' · ') || undefined : isBattle && evt.attack > 0 ? `+${evt.attack} ATK` : undefined,
+            accentColor
+          );
+        }
+      },
+
+      triggerGarbageHit(lines: number) {
+        shakeRef.current = Math.min(12, 4 + lines * 1.4);
+      },
+
+      resetFx() {
+        particlesRef.current = [];
+        trailsRef.current = [];
+        rowFlashesRef.current = [];
+        lockFlashesRef.current = [];
+        bounceRef.current = 0;
+        shakeRef.current = 0;
+        setCallouts([]);
+      },
+    }));
+
+    useEffect(() => {
+      let animationFrameId: number;
+      let lastTime = performance.now();
+
+      const render = (now: number) => {
+        const dt = Math.min(50, now - lastTime);
+        lastTime = now;
+
+        const canvas = canvasRef.current;
+        if (canvas) {
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            // Update bounce & shake transform on wrapper
+            if (bounceRef.current > 0.05) {
+              bounceRef.current *= Math.pow(0.84, dt / 16);
+            } else {
+              bounceRef.current = 0;
+            }
+            if (shakeRef.current > 0.05) {
+              shakeRef.current *= Math.pow(0.82, dt / 16);
+            } else {
+              shakeRef.current = 0;
+            }
+
+            if (frameRef.current) {
+              const sx = shakeRef.current > 0 ? (Math.random() - 0.5) * shakeRef.current * 2 : 0;
+              const sy =
+                bounceRef.current +
+                (shakeRef.current > 0 ? (Math.random() - 0.5) * shakeRef.current * 1.5 : 0);
+              frameRef.current.style.transform =
+                sx === 0 && sy === 0 ? 'none' : `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`;
+            }
+
+            // 1. Background
+            ctx.fillStyle = '#090c18';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Subtle top danger zone tint
+            const danger = engine.isDangerState();
+            if (danger) {
+              const pulse = 0.08 + 0.08 * Math.sin(now / 150);
+              const dangerGrad = ctx.createLinearGradient(0, 0, 0, BLOCK_SIZE * 5);
+              dangerGrad.addColorStop(0, `rgba(255, 51, 85, ${pulse + 0.08})`);
+              dangerGrad.addColorStop(1, 'rgba(255, 51, 85, 0)');
+              ctx.fillStyle = dangerGrad;
+              ctx.fillRect(0, 0, canvas.width, BLOCK_SIZE * 5);
+            }
+
+            // 2. Crisp 10x20 grid lines
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.055)';
             ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let x = 1; x < COLS; x++) {
+              const gx = x * BLOCK_SIZE + 0.5;
+              ctx.moveTo(gx, 0);
+              ctx.lineTo(gx, canvas.height);
+            }
+            for (let y = 1; y < ROWS; y++) {
+              const gy = y * BLOCK_SIZE + 0.5;
+              ctx.moveTo(0, gy);
+              ctx.lineTo(canvas.width, gy);
+            }
+            ctx.stroke();
+
+            // 3. Hard Drop vertical light trails
+            trailsRef.current = trailsRef.current.filter((t) => now - t.createdAt < 190);
+            for (const trail of trailsRef.current) {
+              const progress = (now - trail.createdAt) / 190;
+              const alpha = (1 - progress) * 0.34;
+              const xPx = trail.x * BLOCK_SIZE;
+              const topPx = trail.fromY * BLOCK_SIZE;
+              const botPx = trail.toY * BLOCK_SIZE;
+              const grad = ctx.createLinearGradient(xPx, topPx, xPx, botPx);
+              grad.addColorStop(0, 'rgba(255,255,255,0)');
+              grad.addColorStop(1, trail.color);
+              ctx.save();
+              ctx.globalAlpha = alpha;
+              ctx.fillStyle = grad;
+              ctx.fillRect(xPx + 2, topPx, BLOCK_SIZE - 4, Math.max(0, botPx - topPx));
+              ctx.restore();
+            }
+
+            // 4. Placed grid blocks
+            for (let y = 0; y < ROWS; y++) {
+              const row = engine.grid[y];
+              for (let x = 0; x < COLS; x++) {
+                const cell = row[x];
+                if (cell) {
+                  const isGarbage = cell === 'G';
+                  const color = isGarbage ? '#6a7288' : COLORS[cell as PieceType] || '#888';
+                  drawStyledBlock(ctx, x, y, color, isGarbage);
+                }
+              }
+            }
+
+            // 5. Lock flashes on recently locked cells
+            lockFlashesRef.current = lockFlashesRef.current.filter((f) => now - f.createdAt < 150);
+            for (const flash of lockFlashesRef.current) {
+              const progress = (now - flash.createdAt) / 150;
+              ctx.save();
+              ctx.fillStyle = `rgba(255, 255, 255, ${(1 - progress) * 0.55})`;
+              for (const c of flash.cells) {
+                if (c.y >= 0) {
+                  ctx.fillRect(c.x * BLOCK_SIZE + 1, c.y * BLOCK_SIZE + 1, BLOCK_SIZE - 2, BLOCK_SIZE - 2);
+                }
+              }
+              ctx.restore();
+            }
+
+            // 6. Ghost piece
+            if (engine.currentPiece && !engine.isGameOver) {
+              const ghostY = engine.getGhostY();
+              const color = COLORS[engine.currentPiece.type];
+              if (ghostY > engine.currentPiece.y) {
+                engine.currentPiece.shape.forEach((row, rIdx) => {
+                  row.forEach((cell, cIdx) => {
+                    if (cell) {
+                      const gy = ghostY + rIdx;
+                      if (gy < 0) return;
+                      const px = (engine.currentPiece!.x + cIdx) * BLOCK_SIZE;
+                      const py = gy * BLOCK_SIZE;
+                      ctx.save();
+                      ctx.fillStyle = color;
+                      ctx.globalAlpha = 0.14;
+                      ctx.fillRect(px + 2, py + 2, BLOCK_SIZE - 4, BLOCK_SIZE - 4);
+                      ctx.globalAlpha = 0.65;
+                      ctx.strokeStyle = color;
+                      ctx.lineWidth = 1.8;
+                      ctx.strokeRect(px + 2.5, py + 2.5, BLOCK_SIZE - 5, BLOCK_SIZE - 5);
+                      ctx.restore();
+                    }
+                  });
+                });
+              }
+            }
+
+            // 7. Current active piece (with Lock Delay visual pulse/darkening)
+            if (engine.currentPiece && !engine.isGameOver) {
+              const lockProgress = engine.getLockProgress();
+              const color = COLORS[engine.currentPiece.type];
+              const glow = GLOW_COLORS[engine.currentPiece.type];
+              const darken = lockProgress > 0 ? lockProgress * 0.48 : 0;
+
+              ctx.save();
+              ctx.shadowColor = glow;
+              ctx.shadowBlur = lockProgress > 0 ? 4 : 12;
+              engine.currentPiece.shape.forEach((row, rIdx) => {
+                row.forEach((cell, cIdx) => {
+                  if (cell) {
+                    drawStyledBlock(
+                      ctx,
+                      engine.currentPiece!.x + cIdx,
+                      engine.currentPiece!.y + rIdx,
+                      color,
+                      false,
+                      1,
+                      darken
+                    );
+                  }
+                });
+              });
+              ctx.restore();
+
+              // Lock delay bar at bottom edge of canvas when piece is locking
+              if (lockProgress > 0) {
+                ctx.fillStyle = 'rgba(255,255,255,0.12)';
+                ctx.fillRect(0, canvas.height - 4, canvas.width, 4);
+                ctx.fillStyle = color;
+                ctx.fillRect(0, canvas.height - 4, canvas.width * (1 - lockProgress), 4);
+              }
+            }
+
+            // 8. Line clear horizontal sweep flash
+            rowFlashesRef.current = rowFlashesRef.current.filter((f) => now - f.createdAt < 220);
+            for (const rf of rowFlashesRef.current) {
+              const p = (now - rf.createdAt) / 220;
+              ctx.save();
+              ctx.globalAlpha = (1 - p) * 0.85;
+              ctx.fillStyle = rf.color;
+              const h = BLOCK_SIZE * (1 - p * 0.5);
+              const offset = (BLOCK_SIZE - h) / 2;
+              ctx.fillRect(0, rf.y * BLOCK_SIZE + offset, canvas.width, h);
+              ctx.restore();
+            }
+
+            // 9. Shatter particles
+            const nextParticles: Particle[] = [];
+            for (const pt of particlesRef.current) {
+              pt.life -= dt / pt.maxLife;
+              if (pt.life <= 0) continue;
+              pt.x += pt.vx * (dt / 16);
+              pt.y += pt.vy * (dt / 16);
+              pt.vy += 0.24 * (dt / 16); // gravity
+              ctx.save();
+              ctx.globalAlpha = Math.max(0, pt.life);
+              ctx.fillStyle = pt.color;
+              ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+              ctx.restore();
+              nextParticles.push(pt);
+            }
+            particlesRef.current = nextParticles;
+
+            // 10. Game over desaturation curtain
+            if (engine.isGameOver) {
+              ctx.fillStyle = 'rgba(8, 10, 18, 0.58)';
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
           }
-        });
-      });
-    }
+        }
 
-    // Draw current piece
-    if (engine.currentPiece && !engine.isGameOver) {
-      engine.currentPiece.shape.forEach((row, rIdx) => {
-        row.forEach((cell, cIdx) => {
-          if (cell) {
-            drawBlock(
-              engine.currentPiece!.x + cIdx,
-              engine.currentPiece!.y + rIdx,
-              COLORS[engine.currentPiece!.type]
-            );
-          }
-        });
-      });
-    }
-  }, [engine]);
+        animationFrameId = requestAnimationFrame(render);
+      };
 
-  useEffect(() => {
-    let animationFrameId: number;
-
-    const render = () => {
-      draw();
       animationFrameId = requestAnimationFrame(render);
-    };
-    render();
+      return () => cancelAnimationFrame(animationFrameId);
+    }, [engine]);
 
-    return () => {
-      cancelAnimationFrame(animationFrameId);
-    };
-  }, [draw]);
+    const pendingGarbage = engine.getTotalPendingGarbage();
+    const pps = elapsedSec > 0.5 ? (engine.piecesPlaced / elapsedSec).toFixed(2) : '0.00';
+    const apm = elapsedSec > 1 ? ((engine.attackSent / elapsedSec) * 60).toFixed(1) : '0.0';
+    const isDanger = engine.isDangerState() && !engine.isGameOver;
 
-  return (
-    <div className="board-container">
-      <div className="board-info left">
-        <div className="hold-box">
-          <p>HOLD</p>
-          <PiecePreview type={engine.holdPiece} />
+    return (
+      <div className={`board-wrapper ${isCompact ? 'compact' : ''}`}>
+        <div className="board-header-bar">
+          <span className="board-player-name">{title}</span>
+          {subtitle && <span className="board-player-badge">{subtitle}</span>}
+        </div>
+
+        <div className="board-container">
+          {/* LEFT COLUMN: HOLD + STATS */}
+          <div className="board-info left">
+            <div className="panel-box hold-box">
+              <div className="panel-label">HOLD</div>
+              <PiecePreview type={engine.holdPiece} dimmed={!engine.canHold} />
+            </div>
+
+            <div className="panel-box stats-box">
+              <div className="stat-item">
+                <span className="stat-label">SCORE</span>
+                <span className="stat-value accent">{engine.score.toLocaleString()}</span>
+              </div>
+              <div className="stat-item">
+                <span className="stat-label">{sprintTarget ? 'LINES' : 'LEVEL'}</span>
+                <span className="stat-value">
+                  {sprintTarget
+                    ? `${Math.min(engine.linesCleared, sprintTarget)} / ${sprintTarget}`
+                    : engine.level}
+                </span>
+              </div>
+              {!sprintTarget && (
+                <div className="stat-item">
+                  <span className="stat-label">LINES</span>
+                  <span className="stat-value">{engine.linesCleared}</span>
+                </div>
+              )}
+              <div className="stat-divider" />
+              <div className="stat-item">
+                <span className="stat-label">PPS</span>
+                <span className="stat-value mono">{pps}</span>
+              </div>
+              {isBattle && (
+                <div className="stat-item">
+                  <span className="stat-label">APM</span>
+                  <span className="stat-value mono">{apm}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="badges-stack">
+              {engine.b2b && <div className="status-pill b2b">B2B ×{engine.b2bCount}</div>}
+              {engine.combo > 0 && <div className="status-pill combo">{engine.combo} COMBO</div>}
+            </div>
+          </div>
+
+          {/* CENTER: GARBAGE METER + CANVAS */}
+          <div ref={frameRef} className={`canvas-stage ${isDanger ? 'danger-border' : ''}`}>
+            {isBattle && (
+              <div className="garbage-meter-track" title={`Incoming garbage: ${pendingGarbage}`}>
+                <div
+                  className={`garbage-meter-fill ${pendingGarbage >= 8 ? 'danger' : ''}`}
+                  style={{ height: `${Math.min(100, (pendingGarbage / 20) * 100)}%` }}
+                />
+                {pendingGarbage > 0 && (
+                  <span className="garbage-count-badge">{pendingGarbage}</span>
+                )}
+              </div>
+            )}
+
+            <div className="canvas-inner">
+              <canvas
+                ref={canvasRef}
+                width={COLS * BLOCK_SIZE}
+                height={ROWS * BLOCK_SIZE}
+                className="game-canvas"
+              />
+
+              {/* Callouts overlay */}
+              <div className="callout-layer" aria-hidden="true">
+                {callouts.map((c) => (
+                  <div key={c.id} className="callout-item" style={{ '--callout-accent': c.accent } as React.CSSProperties}>
+                    <div className="callout-title">{c.title}</div>
+                    {c.sub && <div className="callout-sub">{c.sub}</div>}
+                  </div>
+                ))}
+              </div>
+
+              {/* Countdown overlay */}
+              {countdown !== null && countdown !== undefined && (
+                <div className="countdown-overlay">
+                  <span key={countdown} className={`countdown-number ${countdown === 0 ? 'go' : ''}`}>
+                    {countdown === 0 ? 'GO!' : countdown}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* RIGHT COLUMN: NEXT QUEUE */}
+          <div className="board-info right">
+            <div className="panel-box next-box">
+              <div className="panel-label">NEXT</div>
+              <div className="next-list">
+                {engine.nextQueue.slice(0, 5).map((type, i) => (
+                  <PiecePreview key={i} type={type} size={i === 0 ? 15 : 13} />
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
       </div>
-      
-      <canvas
-        ref={canvasRef}
-        width={COLS * BLOCK_SIZE}
-        height={ROWS * BLOCK_SIZE}
-        className="game-canvas"
-      />
+    );
+  }
+);
 
-      <div className="board-info right">
-        <div className="next-box">
-          <p>NEXT</p>
-          {engine.nextQueue.slice(0, 5).map((type, i) => (
-            <PiecePreview key={i} type={type} />
-          ))}
-        </div>
-        <div className="stats">
-          <p>COMBO: {engine.combo > 0 ? engine.combo : 0}</p>
-          <p>B2B: {engine.b2b ? 'ON' : 'OFF'}</p>
-        </div>
-      </div>
-    </div>
-  );
-};
+TetrisBoard.displayName = 'TetrisBoard';
 
 export default TetrisBoard;
