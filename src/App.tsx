@@ -61,6 +61,18 @@ function App() {
   const playerFxRef = useRef<BoardFxHandle>(null);
   const cpuFxRef = useRef<BoardFxHandle>(null);
   const appRef = useRef<HTMLDivElement>(null);
+  const touchArenaRef = useRef<HTMLElement>(null);
+  const gestureRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    lastStepX: number;
+    lastStepY: number;
+    startTime: number;
+    moved: boolean;
+    horizontalMoved: boolean;
+    holdTriggered: boolean;
+  } | null>(null);
 
   // Settings
   const [bindings, setBindings] = useState<KeyBindings>(loadBindings);
@@ -783,7 +795,36 @@ function App() {
     clearInputTimers,
   ]);
 
-  // Mobile touch actions with subtle haptic feedback
+  // Prevent iOS Safari pinch zoom, text selection, callout & double-tap zoom across full game arena
+  useEffect(() => {
+    if (!isGameStarted || isPaused || isGameOver || isSettingsOpen) return;
+
+    const preventDefault = (e: Event) => e.preventDefault();
+    const arenaEl = touchArenaRef.current;
+
+    document.addEventListener('gesturestart', preventDefault, { passive: false });
+    document.addEventListener('gesturechange', preventDefault, { passive: false });
+    document.addEventListener('gestureend', preventDefault, { passive: false });
+    document.addEventListener('selectstart', preventDefault);
+
+    if (arenaEl) {
+      arenaEl.addEventListener('touchstart', preventDefault, { passive: false });
+      arenaEl.addEventListener('touchmove', preventDefault, { passive: false });
+    }
+
+    return () => {
+      document.removeEventListener('gesturestart', preventDefault);
+      document.removeEventListener('gesturechange', preventDefault);
+      document.removeEventListener('gestureend', preventDefault);
+      document.removeEventListener('selectstart', preventDefault);
+      if (arenaEl) {
+        arenaEl.removeEventListener('touchstart', preventDefault);
+        arenaEl.removeEventListener('touchmove', preventDefault);
+      }
+    };
+  }, [isGameStarted, isPaused, isGameOver, isSettingsOpen]);
+
+  // Subtle haptic feedback for touch gestures
   const haptic = (ms = 8) => {
     try {
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -794,54 +835,123 @@ function App() {
     }
   };
 
-  const handleTouchStart = (action: keyof KeyBindings) => {
-    if (!isPlayActive) return;
-    if (action === 'left') {
-      haptic(6);
-      playerEngine.move(-1, 0);
+  const runTouchAction = useCallback(
+    (action: 'left' | 'right' | 'down' | 'rotateCW' | 'hardDrop' | 'hold') => {
+      if (!isPlayActive) return;
+      if (action === 'left') {
+        haptic(5);
+        playerEngine.move(-1, 0);
+      } else if (action === 'right') {
+        haptic(5);
+        playerEngine.move(1, 0);
+      } else if (action === 'down') {
+        playerEngine.move(0, 1, true);
+      } else if (action === 'rotateCW') {
+        haptic(8);
+        playerEngine.rotate(true);
+      } else if (action === 'hardDrop') {
+        haptic(16);
+        playerEngine.hardDrop();
+      } else if (action === 'hold') {
+        haptic(10);
+        playerEngine.hold();
+      }
       forceRender();
       syncState();
-      startHorizontalAutoShift('left');
-    } else if (action === 'right') {
-      haptic(6);
-      playerEngine.move(1, 0);
-      forceRender();
-      syncState();
-      startHorizontalAutoShift('right');
-    } else if (action === 'down') {
-      haptic(6);
-      startSoftDrop();
-    } else if (action === 'rotateCW') {
-      haptic(8);
-      playerEngine.rotate(true);
-      forceRender();
-      syncState();
-    } else if (action === 'rotateCCW') {
-      haptic(8);
-      playerEngine.rotate(false);
-      forceRender();
-      syncState();
-    } else if (action === 'rotate180') {
-      haptic(10);
-      playerEngine.rotate180();
-      forceRender();
-      syncState();
-    } else if (action === 'hardDrop') {
-      haptic(16);
-      playerEngine.hardDrop();
-      forceRender();
-      syncState();
-    } else if (action === 'hold') {
-      haptic(8);
-      playerEngine.hold();
-      forceRender();
-      syncState();
+    },
+    [isPlayActive, playerEngine, forceRender, syncState]
+  );
+
+  const handleArenaPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (!isPlayActive || e.pointerType === 'mouse') return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    gestureRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastStepX: e.clientX,
+      lastStepY: e.clientY,
+      startTime: performance.now(),
+      moved: false,
+      horizontalMoved: false,
+      holdTriggered: false,
+    };
+  };
+
+  const handleArenaPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const g = gestureRef.current;
+    if (!g || !isPlayActive || g.pointerId !== e.pointerId) return;
+    e.preventDefault();
+
+    const cellPx = Math.max(22, Math.min(32, window.innerWidth / 14));
+    const dx = e.clientX - g.lastStepX;
+    const dy = e.clientY - g.lastStepY;
+
+    // Horizontal drag: move 1 column per step
+    if (Math.abs(dx) >= cellPx) {
+      const steps = Math.trunc(dx / cellPx);
+      const dir = steps > 0 ? 'right' : 'left';
+      for (let i = 0; i < Math.abs(steps); i++) {
+        runTouchAction(dir);
+      }
+      g.lastStepX += steps * cellPx;
+      g.lastStepY = e.clientY; // reset vertical accumulator while sliding horizontally
+      g.moved = true;
+      g.horizontalMoved = true;
+      return;
+    }
+
+    // Gentle downward drag: soft drop 1 row per step
+    if (dy >= cellPx * 0.9 && Math.abs(dx) < cellPx * 0.75) {
+      const steps = Math.trunc(dy / (cellPx * 0.9));
+      for (let i = 0; i < steps; i++) {
+        runTouchAction('down');
+      }
+      g.lastStepY += steps * cellPx * 0.9;
+      g.moved = true;
+    }
+
+    // Upward swipe: Hold
+    const totalDy = e.clientY - g.startY;
+    const totalDx = Math.abs(e.clientX - g.startX);
+    if (!g.holdTriggered && !g.horizontalMoved && totalDy < -48 && totalDx < 42) {
+      g.holdTriggered = true;
+      g.moved = true;
+      runTouchAction('hold');
     }
   };
 
-  const handleTouchEnd = (action: keyof KeyBindings) => {
-    if (action === 'left' || action === 'right') stopHorizontalAutoShift();
-    if (action === 'down') stopSoftDrop();
+  const handleArenaPointerUp = (e: React.PointerEvent<HTMLElement>) => {
+    const g = gestureRef.current;
+    if (!g || !isPlayActive || g.pointerId !== e.pointerId) return;
+    gestureRef.current = null;
+
+    const elapsed = Math.max(1, performance.now() - g.startTime);
+    const totalDx = e.clientX - g.startX;
+    const totalDy = e.clientY - g.startY;
+    const dist = Math.hypot(totalDx, totalDy);
+
+    // Fast downward flick -> Hard Drop
+    const verticalVelocity = totalDy / elapsed;
+    if (
+      !g.holdTriggered &&
+      totalDy > 44 &&
+      Math.abs(totalDx) < totalDy * 0.68 &&
+      (verticalVelocity > 0.42 || (elapsed < 230 && totalDy > 52))
+    ) {
+      runTouchAction('hardDrop');
+      return;
+    }
+
+    // Short tap anywhere -> Rotate CW
+    if (!g.moved && dist < 16 && elapsed < 260) {
+      runTouchAction('rotateCW');
+    }
+  };
+
+  const handleArenaPointerCancel = () => {
+    gestureRef.current = null;
   };
 
   // Menu & Lobby actions
@@ -1125,232 +1235,141 @@ function App() {
         />
       )}
 
-      {/* TOP HUD BAR */}
-      <header className="game-header">
-        <div className="header-left">
-          <span className="header-brand">NEON TETRIS</span>
-          {isGameStarted && <span className="mode-pill">{modeBadgeLabel}</span>}
-        </div>
+      {/* TOP HUD BAR & ARENA (only rendered during active game so nothing bleeds blurred behind start menu) */}
+      {isGameStarted && (
+        <>
+          <header className="game-header">
+            <div className="header-left">
+              <span className="header-brand">NEON TETRIS</span>
+              <span className="mode-pill">{modeBadgeLabel}</span>
+            </div>
 
-        {isGameStarted && (
-          <div className="header-timer">{formatTime(elapsedSec)}</div>
-        )}
+            <div className="header-timer">{formatTime(elapsedSec)}</div>
 
-        <div className="header-actions">
-          {isGameStarted && !isGameOver && (
-            <button
-              type="button"
-              className="hud-btn"
-              tabIndex={-1}
-              onClick={() => {
-                clearInputTimers();
-                setIsPaused((p) => !p);
-              }}
-            >
-              {isPaused ? '▶ 재개' : '⏸ 메뉴'}
-            </button>
-          )}
-          <button
-            type="button"
-            className="hud-btn"
-            tabIndex={-1}
-            onClick={() => handleChangeAudio({ muted: !audioSettings.muted })}
-          >
-            {audioSettings.muted ? '🔇 음소거' : '🔊 사운드'}
-          </button>
-          <button
-            type="button"
-            className="hud-btn"
-            tabIndex={-1}
-            onClick={() => {
-              clearInputTimers();
-              if (isGameStarted && gameMode !== 'remote' && !isGameOver) {
-                setIsPaused(true);
-              }
-              setIsSettingsOpen(true);
-            }}
-          >
-            ⚙️
-          </button>
-        </div>
-      </header>
-
-      {/* GAME ARENA */}
-      <main className={`game-container ${isSoloMode ? 'solo-layout' : 'battle-layout'}`}>
-        <div className="player-side">
-          <TetrisBoard
-            ref={playerFxRef}
-            engine={playerEngine}
-            title={playerName || 'PLAYER'}
-            subtitle={gameMode === 'sprint' ? '40L TARGET' : `LV.${playerEngine.level}`}
-            isBattle={!isSoloMode}
-            elapsedSec={elapsedSec}
-            sprintTarget={gameMode === 'sprint' ? SPRINT_TARGET_LINES : undefined}
-            countdown={countdown}
-            mobileOpponent={
-              !isSoloMode
-                ? {
-                    engine: cpuEngine,
-                    title:
-                      gameMode === 'remote'
-                        ? opponentName || 'OPP'
-                        : `AI·${AI_DIFFICULTIES[aiDifficulty].label}`,
+            <div className="header-actions">
+              {!isGameOver && (
+                <button
+                  type="button"
+                  className="hud-btn"
+                  tabIndex={-1}
+                  onClick={() => {
+                    clearInputTimers();
+                    setIsPaused((p) => !p);
+                  }}
+                >
+                  {isPaused ? '▶ 재개' : '⏸ 메뉴'}
+                </button>
+              )}
+              <button
+                type="button"
+                className="hud-btn"
+                tabIndex={-1}
+                onClick={() => handleChangeAudio({ muted: !audioSettings.muted })}
+              >
+                {audioSettings.muted ? '🔇 음소거' : '🔊 사운드'}
+              </button>
+              <button
+                type="button"
+                className="hud-btn"
+                tabIndex={-1}
+                onClick={() => {
+                  clearInputTimers();
+                  if (gameMode !== 'remote' && !isGameOver) {
+                    setIsPaused(true);
                   }
-                : undefined
-            }
-          />
-        </div>
-
-        {!isSoloMode && (
-          <div className="cpu-side">
-            <TetrisBoard
-              ref={cpuFxRef}
-              engine={cpuEngine}
-              title={gameMode === 'remote' ? opponentName || 'OPPONENT' : `AI (${AI_DIFFICULTIES[aiDifficulty].label})`}
-              subtitle={gameMode === 'remote' ? 'ONLINE' : 'BOT'}
-              isBattle={true}
-              elapsedSec={elapsedSec}
-              isCompact={true}
-            />
-          </div>
-        )}
-      </main>
-
-      {/* MOBILE 2-ZONE GAMEPAD CONTROLS */}
-      {isGameStarted && !isGameOver && !isPaused && (
-        <div
-          className="mobile-controls"
-          onContextMenu={(e) => e.preventDefault()}
-        >
-          {/* Left Thumb Zone: Hard Drop + D-Pad */}
-          <div className="pad-zone pad-left">
-            <button
-              type="button"
-              className="mobile-btn btn-hard"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                handleTouchStart('hardDrop');
-              }}
-            >
-              ⤓ DROP
-            </button>
-            <div className="dpad-row">
-              <button
-                type="button"
-                className="mobile-btn btn-dir"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  handleTouchStart('left');
+                  setIsSettingsOpen(true);
                 }}
-                onPointerUp={() => handleTouchEnd('left')}
-                onPointerCancel={() => handleTouchEnd('left')}
               >
-                ◀
-              </button>
-              <button
-                type="button"
-                className="mobile-btn btn-dir"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  handleTouchStart('down');
-                }}
-                onPointerUp={() => handleTouchEnd('down')}
-                onPointerCancel={() => handleTouchEnd('down')}
-              >
-                ▼
-              </button>
-              <button
-                type="button"
-                className="mobile-btn btn-dir"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  handleTouchStart('right');
-                }}
-                onPointerUp={() => handleTouchEnd('right')}
-                onPointerCancel={() => handleTouchEnd('right')}
-              >
-                ▶
+                ⚙️
               </button>
             </div>
-          </div>
+          </header>
 
-          {/* Right Thumb Zone: Hold / 180 + Rotations */}
-          <div className="pad-zone pad-right">
-            <div className="action-top-row">
-              <button
-                type="button"
-                className="mobile-btn btn-hold"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  handleTouchStart('hold');
-                }}
-              >
-                HOLD
-              </button>
-              <button
-                type="button"
-                className="mobile-btn btn-180"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  handleTouchStart('rotate180');
-                }}
-              >
-                180°
-              </button>
+          {/* GAME ARENA (Full-area touch gesture target on mobile) */}
+          <main
+            ref={touchArenaRef}
+            className={`game-container ${isSoloMode ? 'solo-layout' : 'battle-layout'}`}
+            onPointerDown={handleArenaPointerDown}
+            onPointerMove={handleArenaPointerMove}
+            onPointerUp={handleArenaPointerUp}
+            onPointerCancel={handleArenaPointerCancel}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            <div className="player-side">
+              <TetrisBoard
+                ref={playerFxRef}
+                engine={playerEngine}
+                title={playerName || 'PLAYER'}
+                subtitle={gameMode === 'sprint' ? '40L TARGET' : `LV.${playerEngine.level}`}
+                isBattle={!isSoloMode}
+                elapsedSec={elapsedSec}
+                sprintTarget={gameMode === 'sprint' ? SPRINT_TARGET_LINES : undefined}
+                countdown={countdown}
+                mobileOpponent={
+                  !isSoloMode
+                    ? {
+                        engine: cpuEngine,
+                        title:
+                          gameMode === 'remote'
+                            ? opponentName || 'OPP'
+                            : `AI·${AI_DIFFICULTIES[aiDifficulty].label}`,
+                      }
+                    : undefined
+                }
+              />
             </div>
-            <div className="action-rot-row">
-              <button
-                type="button"
-                className="mobile-btn btn-rot"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  handleTouchStart('rotateCCW');
-                }}
-              >
-                ↺
-              </button>
-              <button
-                type="button"
-                className="mobile-btn btn-rot primary-rot"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  handleTouchStart('rotateCW');
-                }}
-              >
-                ↻
-              </button>
+
+            {!isSoloMode && (
+              <div className="cpu-side">
+                <TetrisBoard
+                  ref={cpuFxRef}
+                  engine={cpuEngine}
+                  title={gameMode === 'remote' ? opponentName || 'OPPONENT' : `AI (${AI_DIFFICULTIES[aiDifficulty].label})`}
+                  subtitle={gameMode === 'remote' ? 'ONLINE' : 'BOT'}
+                  isBattle={true}
+                  elapsedSec={elapsedSec}
+                  isCompact={true}
+                />
+              </div>
+            )}
+          </main>
+
+          {/* MOBILE GESTURE HINT BAR */}
+          {!isGameOver && !isPaused && (
+            <div className="mobile-gesture-hint" aria-hidden="true">
+              <span>탭: 회전</span>
+              <span>드래그: 이동/드롭</span>
+              <span>↓플릭: 하드드롭</span>
+              <span>↑스와이프: 홀드</span>
             </div>
-          </div>
-        </div>
+          )}
+
+          {/* KEYBOARD HINTS */}
+          <footer className="controls-bar">
+            <span>
+              <kbd>{getKeyDisplayName(bindings.left[0])}</kbd>
+              <kbd>{getKeyDisplayName(bindings.right[0])}</kbd> 이동
+            </span>
+            <span>
+              <kbd>{getKeyDisplayName(bindings.rotateCW[0])}</kbd>
+              <kbd>{getKeyDisplayName(bindings.rotateCCW[0])}</kbd>
+              <kbd>{getKeyDisplayName(bindings.rotate180[0])}</kbd> 회전
+            </span>
+            <span>
+              <kbd>{getKeyDisplayName(bindings.down[0])}</kbd> 소프트드롭
+            </span>
+            <span>
+              <kbd>{getKeyDisplayName(bindings.hardDrop[0])}</kbd> 하드드롭
+            </span>
+            <span>
+              <kbd>{getKeyDisplayName(bindings.hold[0])}</kbd> 홀드
+            </span>
+            <span>
+              <kbd>{getKeyDisplayName(bindings.pause[0])}</kbd> 메뉴
+            </span>
+          </footer>
+        </>
       )}
-
-      {/* KEYBOARD HINTS */}
-      <footer className="controls-bar">
-        <span>
-          <kbd>{getKeyDisplayName(bindings.left[0])}</kbd>
-          <kbd>{getKeyDisplayName(bindings.right[0])}</kbd> 이동
-        </span>
-        <span>
-          <kbd>{getKeyDisplayName(bindings.rotateCW[0])}</kbd>
-          <kbd>{getKeyDisplayName(bindings.rotateCCW[0])}</kbd>
-          <kbd>{getKeyDisplayName(bindings.rotate180[0])}</kbd> 회전
-        </span>
-        <span>
-          <kbd>{getKeyDisplayName(bindings.down[0])}</kbd> 소프트드롭
-        </span>
-        <span>
-          <kbd>{getKeyDisplayName(bindings.hardDrop[0])}</kbd> 하드드롭
-        </span>
-        <span>
-          <kbd>{getKeyDisplayName(bindings.hold[0])}</kbd> 홀드
-        </span>
-        <span>
-          <kbd>{getKeyDisplayName(bindings.pause[0])}</kbd> 메뉴
-        </span>
-      </footer>
 
       {/* PAUSE MODAL */}
       {isGameStarted && isPaused && !isGameOver && !isSettingsOpen && (

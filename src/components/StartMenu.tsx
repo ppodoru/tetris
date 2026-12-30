@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AI_DIFFICULTIES,
   type AIDifficulty,
@@ -66,6 +66,8 @@ const StartMenu: React.FC<StartMenuProps> = ({
   onOpenSettings,
   onResetLeaderboard,
 }) => {
+  const [mobileTab, setMobileTab] = useState<'play' | 'rank'>('play');
+
   return (
     <div className="start-screen-overlay">
       <div className="start-screen-modal">
@@ -78,7 +80,25 @@ const StartMenu: React.FC<StartMenuProps> = ({
         </div>
 
         {lobbyView === 'none' && (
-          <div className="menu-layout">
+          <>
+            <div className="mobile-menu-tabs">
+              <button
+                type="button"
+                className={`mobile-tab-btn ${mobileTab === 'play' ? 'active' : ''}`}
+                onClick={() => setMobileTab('play')}
+              >
+                🎮 플레이
+              </button>
+              <button
+                type="button"
+                className={`mobile-tab-btn ${mobileTab === 'rank' ? 'active' : ''}`}
+                onClick={() => setMobileTab('rank')}
+              >
+                🏆 리더보드
+              </button>
+            </div>
+
+            <div className={`menu-layout mobile-tab-${mobileTab}`}>
             {/* LEFT COLUMN: PLAYER & MODES */}
             <div className="menu-primary-col">
               <div className="profile-bar">
@@ -241,6 +261,7 @@ const StartMenu: React.FC<StartMenuProps> = ({
               </div>
             </div>
           </div>
+          </>
         )}
 
         {/* CREATE ROOM LOBBY */}

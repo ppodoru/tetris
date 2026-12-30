@@ -66,17 +66,149 @@ class SoundEngine {
   private bassRem = 0;
   private bgmPlaying = false;
   private bgmTempoMs = 155;
+  private listenersAttached = false;
+  private needsAudioReset = false;
+
+  constructor() {
+    this.attachResumeListeners();
+  }
+
+  private createFreshContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+
+    if (this.ctx) {
+      const oldCtx = this.ctx;
+      this.ctx = null;
+      try {
+        oldCtx.close().catch(() => {});
+      } catch {
+        // ignore
+      }
+    }
+
+    const ctx = new AudioCtx();
+    ctx.onstatechange = () => {
+      if ((ctx.state as string) === 'interrupted') {
+        this.needsAudioReset = true;
+      }
+    };
+    this.ctx = ctx;
+    return ctx;
+  }
+
+  private wakeContext(ctx: AudioContext) {
+    try {
+      ctx.resume().catch(() => {});
+      // Play 1-sample silent buffer synchronously inside user gesture to wake iOS audio session
+      const buf = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch {
+      // ignore
+    }
+  }
+
+  private attachResumeListeners() {
+    if (typeof window === 'undefined' || this.listenersAttached) return;
+    this.listenersAttached = true;
+
+    const handleUserGesture = () => {
+      // On iOS Safari, returning from background leaves a silent "zombie" or "interrupted" AudioContext.
+      // Rebuilding a fresh AudioContext synchronously inside the next user gesture reliably restores sound.
+      if (this.needsAudioReset) {
+        this.needsAudioReset = false;
+        const fresh = this.createFreshContext();
+        if (fresh) {
+          this.wakeContext(fresh);
+        }
+        if (this.bgmPlaying && !this.settings.muted && this.settings.bgmVolume > 0 && this.bgmTimer === null) {
+          this.startBgmLoop();
+        }
+        return;
+      }
+
+      if (this.ctx && this.ctx.state !== 'running') {
+        this.unlock();
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        // Mark audio for fresh rebuild on return & pause BGM interval
+        this.needsAudioReset = true;
+        this.stopBgmTimerOnly();
+        try {
+          this.ctx?.suspend().catch(() => {});
+        } catch {
+          // ignore
+        }
+      } else {
+        // Try immediate resume (works on desktop/Android); iOS will rebuild cleanly on next touch via needsAudioReset
+        if (this.ctx && this.ctx.state !== 'closed') {
+          this.ctx.resume().catch(() => {});
+        }
+        if (this.bgmPlaying && !this.settings.muted && this.settings.bgmVolume > 0 && this.bgmTimer === null) {
+          this.startBgmLoop();
+        }
+      }
+    };
+
+    const handlePageHide = () => {
+      this.needsAudioReset = true;
+      this.stopBgmTimerOnly();
+    };
+
+    const handlePageShow = () => {
+      if (this.ctx && this.ctx.state !== 'closed') {
+        this.ctx.resume().catch(() => {});
+      }
+      if (this.bgmPlaying && !this.settings.muted && this.settings.bgmVolume > 0 && this.bgmTimer === null) {
+        this.startBgmLoop();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handlePageShow);
+    window.addEventListener('focus', handlePageShow);
+    window.addEventListener('touchstart', handleUserGesture, { capture: true, passive: true });
+    window.addEventListener('touchend', handleUserGesture, { capture: true, passive: true });
+    window.addEventListener('pointerdown', handleUserGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', handleUserGesture, { capture: true });
+  }
+
+  unlock() {
+    if (typeof window === 'undefined') return;
+    if (!this.ctx || this.ctx.state === 'closed' || (this.ctx.state as string) === 'interrupted') {
+      const fresh = this.createFreshContext();
+      if (fresh) this.wakeContext(fresh);
+      return;
+    }
+    if (this.ctx.state !== 'running') {
+      this.wakeContext(this.ctx);
+    }
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
-    if (!this.ctx) {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return null;
-      this.ctx = new AudioCtx();
+    if (this.needsAudioReset) {
+      this.needsAudioReset = false;
+      const fresh = this.createFreshContext();
+      if (fresh) this.wakeContext(fresh);
+      return fresh;
     }
-    if (this.ctx.state === 'suspended') {
+    if (!this.ctx || this.ctx.state === 'closed' || (this.ctx.state as string) === 'interrupted') {
+      const fresh = this.createFreshContext();
+      if (fresh) this.wakeContext(fresh);
+      return fresh;
+    }
+    if (this.ctx.state !== 'running') {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
@@ -134,8 +266,13 @@ class SoundEngine {
     this.stopBgmTimerOnly();
     const tick = () => {
       if (!this.bgmPlaying || this.settings.muted || this.settings.bgmVolume <= 0) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
       const ctx = this.ctx;
-      if (!ctx || ctx.state !== 'running') return;
+      if (!ctx) return;
+      if (ctx.state !== 'running') {
+        ctx.resume().catch(() => {});
+        return;
+      }
 
       const stepSec = this.bgmTempoMs / 1000;
 
