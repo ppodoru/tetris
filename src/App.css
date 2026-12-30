@@ -1319,48 +1319,138 @@ kbd {
   font-weight: 700;
 }
 
-/* ================= MOBILE TOUCH CONTROLS ================= */
+.mobile-opponent-box {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+}
+
+.mobile-opp-title {
+  margin-bottom: 2px;
+  font-size: 0.6rem;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-opp-canvas {
+  display: block;
+  width: 60px;
+  height: 120px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.mobile-opp-lines {
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+}
+
+/* ================= MOBILE 2-ZONE GAMEPAD ================= */
 .mobile-controls {
   display: none;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
   width: 100%;
-  max-width: 420px;
-  padding: 6px 0;
+  max-width: 480px;
+  gap: 10px;
+  padding: 6px 2px max(6px, env(safe-area-inset-bottom));
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pad-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pad-left {
+  flex: 1.25;
+}
+
+.pad-right {
+  flex: 1;
+}
+
+.dpad-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.action-top-row,
+.action-rot-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
 }
 
 .mobile-btn {
   background: rgba(255, 255, 255, 0.08);
   border: 1.5px solid rgba(255, 255, 255, 0.2);
   color: #fff;
-  height: 54px;
+  height: 52px;
   border-radius: 12px;
   font-size: 1.2rem;
   font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   user-select: none;
+  -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
   touch-action: none;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.4);
+  transition: transform 0.06s, background 0.08s;
 }
 
 .mobile-btn:active {
-  background: rgba(255, 255, 255, 0.25);
-  transform: scale(0.95);
+  background: rgba(255, 255, 255, 0.28);
+  transform: translateY(2px) scale(0.96);
+  box-shadow: none;
+}
+
+.mobile-btn.btn-dir {
+  height: 56px;
+  font-size: 1.25rem;
+}
+
+.mobile-btn.btn-hard {
+  height: 44px;
+  font-size: 0.9rem;
+  letter-spacing: 1.2px;
+  background: rgba(255, 51, 102, 0.24);
+  border-color: rgba(255, 51, 102, 0.65);
 }
 
 .mobile-btn.btn-hold {
-  font-size: 0.8rem;
+  height: 44px;
+  font-size: 0.78rem;
+  letter-spacing: 0.8px;
   background: rgba(0, 149, 255, 0.22);
   border-color: rgba(0, 180, 255, 0.55);
 }
 
 .mobile-btn.btn-180 {
+  height: 44px;
   font-size: 0.82rem;
+  background: rgba(192, 72, 255, 0.2);
+  border-color: rgba(192, 72, 255, 0.5);
 }
 
-.mobile-btn.btn-hard {
-  background: rgba(255, 51, 102, 0.28);
-  border-color: rgba(255, 51, 102, 0.7);
+.mobile-btn.btn-rot {
+  height: 56px;
+  font-size: 1.5rem;
+}
+
+.mobile-btn.primary-rot {
+  background: rgba(0, 229, 255, 0.2);
+  border-color: rgba(0, 229, 255, 0.58);
 }
 
 /* ================= ANIMATIONS ================= */
@@ -1444,49 +1534,236 @@ kbd {
 }
 
 @media (max-width: 860px) {
+  .App.in-game {
+    height: 100dvh;
+    min-height: 100dvh;
+    overflow: hidden;
+    padding: 6px 8px 8px;
+    gap: 6px;
+    justify-content: space-between;
+  }
+
+  /* Start menu: top-aligned scroll so header never clips */
+  .start-screen-overlay {
+    align-items: flex-start;
+    padding: 14px 12px 24px;
+  }
+
   .menu-layout {
     grid-template-columns: 1fr;
+    gap: 14px;
   }
 
   .start-screen-modal {
-    padding: 22px 18px;
+    padding: 20px 16px;
+    gap: 16px;
+    border-radius: 16px;
   }
 
   .brand-header .title {
-    font-size: 2.2rem;
+    font-size: 2rem;
+    letter-spacing: 2px;
   }
 
+  .brand-header .subtitle {
+    font-size: 0.8rem;
+  }
+
+  .profile-bar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .mode-grid-2 {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .mode-tile {
+    padding: 11px 12px;
+  }
+
+  .glass-modal {
+    max-height: 90dvh;
+    overflow-y: auto;
+    padding: 20px 18px;
+  }
+
+  /* Compact top HUD */
   .game-header {
     grid-template-columns: auto 1fr auto;
-    padding: 8px 12px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    gap: 6px;
   }
 
   .header-brand {
     display: none;
   }
 
+  .mode-pill {
+    font-size: 0.65rem;
+    padding: 3px 8px;
+    white-space: nowrap;
+  }
+
   .header-timer {
     text-align: center;
-    font-size: 1.1rem;
+    font-size: 1rem;
+    letter-spacing: 1px;
   }
 
+  .hud-btn {
+    padding: 5px 8px;
+    font-size: 0.74rem;
+  }
+
+  /* Arena fits 100dvh cleanly with no scale hacks */
+  .game-container,
   .game-container.battle-layout {
-    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
+    padding: 0;
+    gap: 0;
   }
 
+  /* Hide full second board on mobile; opponent renders as compact mini board inside player's left rail */
   .cpu-side {
-    order: -1;
-    transform: scale(0.54);
-    transform-origin: top center;
-    margin-bottom: -275px;
+    display: none;
+  }
+
+  .mobile-opponent-box {
+    display: flex;
   }
 
   .player-side {
-    transform: scale(0.82);
-    transform-origin: top center;
-    margin-bottom: -100px;
+    width: 100%;
+    height: 100%;
+    justify-content: center;
+  }
+
+  .board-wrapper {
+    width: 100%;
+    height: 100%;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .board-header-bar {
+    display: none;
+  }
+
+  .board-container {
+    width: 100%;
+    max-width: 440px;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .board-info {
+    width: 70px;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .panel-box {
+    padding: 6px 4px;
+    border-radius: 9px;
+  }
+
+  .panel-label {
+    font-size: 0.58rem;
+    letter-spacing: 1px;
+    margin-bottom: 4px;
+  }
+
+  .mini-grid {
+    width: 56px;
+    height: 36px;
+    border-radius: 6px;
+  }
+
+  .mini-piece {
+    transform: scale(0.74);
+  }
+
+  .next-list {
+    gap: 4px;
+  }
+
+  .next-list .mini-grid,
+  .next-list .mini-grid:first-child {
+    height: 34px;
+  }
+
+  .stats-box {
+    padding: 7px 6px;
+    gap: 4px;
+  }
+
+  .stat-label {
+    font-size: 0.55rem;
+  }
+
+  .stat-value,
+  .stat-value.mono {
+    font-size: 0.78rem;
+  }
+
+  .badges-stack {
+    min-height: 0;
+    gap: 4px;
+  }
+
+  .status-pill {
+    font-size: 0.58rem;
+    padding: 3px 4px;
+  }
+
+  /* Responsive canvas stage sized cleanly to viewport height & width */
+  .canvas-stage {
+    padding: 4px;
+    gap: 3px;
+    border-radius: 10px;
+  }
+
+  .canvas-inner {
+    height: min(56dvh, calc((100vw - 178px) * 2), 440px);
+    width: auto;
+    aspect-ratio: 1 / 2;
+    border-radius: 6px;
+  }
+
+  .game-canvas {
+    width: 100%;
+    height: 100%;
+  }
+
+  .garbage-meter-track {
+    width: 8px;
+    height: auto;
+    align-self: stretch;
+  }
+
+  .garbage-count-badge {
+    font-size: 0.55rem;
+  }
+
+  .callout-title {
+    font-size: 1.05rem;
+  }
+
+  .callout-sub {
+    font-size: 0.68rem;
+  }
+
+  .countdown-number {
+    font-size: 3.4rem;
   }
 
   .controls-bar {
@@ -1494,6 +1771,36 @@ kbd {
   }
 
   .mobile-controls {
-    display: grid;
+    display: flex;
+  }
+}
+
+@media (max-width: 380px) {
+  .board-info {
+    width: 62px;
+  }
+
+  .mini-grid {
+    width: 50px;
+  }
+
+  .mobile-opp-canvas {
+    width: 52px;
+    height: 104px;
+  }
+
+  .canvas-inner {
+    height: min(54dvh, calc((100vw - 156px) * 2), 400px);
+  }
+
+  .mobile-btn.btn-dir,
+  .mobile-btn.btn-rot {
+    height: 50px;
+  }
+
+  .mobile-btn.btn-hard,
+  .mobile-btn.btn-hold,
+  .mobile-btn.btn-180 {
+    height: 40px;
   }
 }

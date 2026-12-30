@@ -783,38 +783,56 @@ function App() {
     clearInputTimers,
   ]);
 
-  // Mobile touch actions
+  // Mobile touch actions with subtle haptic feedback
+  const haptic = (ms = 8) => {
+    try {
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate(ms);
+      }
+    } catch {
+      // ignore unsupported browsers
+    }
+  };
+
   const handleTouchStart = (action: keyof KeyBindings) => {
     if (!isPlayActive) return;
     if (action === 'left') {
+      haptic(6);
       playerEngine.move(-1, 0);
       forceRender();
       syncState();
       startHorizontalAutoShift('left');
     } else if (action === 'right') {
+      haptic(6);
       playerEngine.move(1, 0);
       forceRender();
       syncState();
       startHorizontalAutoShift('right');
     } else if (action === 'down') {
+      haptic(6);
       startSoftDrop();
     } else if (action === 'rotateCW') {
+      haptic(8);
       playerEngine.rotate(true);
       forceRender();
       syncState();
     } else if (action === 'rotateCCW') {
+      haptic(8);
       playerEngine.rotate(false);
       forceRender();
       syncState();
     } else if (action === 'rotate180') {
+      haptic(10);
       playerEngine.rotate180();
       forceRender();
       syncState();
     } else if (action === 'hardDrop') {
+      haptic(16);
       playerEngine.hardDrop();
       forceRender();
       syncState();
     } else if (action === 'hold') {
+      haptic(8);
       playerEngine.hold();
       forceRender();
       syncState();
@@ -1064,7 +1082,7 @@ function App() {
 
   return (
     <div
-      className="App"
+      className={`App ${isGameStarted ? 'in-game' : 'in-menu'}`}
       ref={appRef}
       tabIndex={0}
       onClick={() => {
@@ -1169,6 +1187,17 @@ function App() {
             elapsedSec={elapsedSec}
             sprintTarget={gameMode === 'sprint' ? SPRINT_TARGET_LINES : undefined}
             countdown={countdown}
+            mobileOpponent={
+              !isSoloMode
+                ? {
+                    engine: cpuEngine,
+                    title:
+                      gameMode === 'remote'
+                        ? opponentName || 'OPP'
+                        : `AI·${AI_DIFFICULTIES[aiDifficulty].label}`,
+                  }
+                : undefined
+            }
           />
         </div>
 
@@ -1187,101 +1216,114 @@ function App() {
         )}
       </main>
 
-      {/* MOBILE TOUCH CONTROLS */}
+      {/* MOBILE 2-ZONE GAMEPAD CONTROLS */}
       {isGameStarted && !isGameOver && !isPaused && (
-        <div className="mobile-controls">
-          <button
-            type="button"
-            className="mobile-btn btn-hold"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              handleTouchStart('hold');
-            }}
-            onPointerUp={() => handleTouchEnd('hold')}
-            onPointerCancel={() => handleTouchEnd('hold')}
-          >
-            HOLD
-          </button>
-          <button
-            type="button"
-            className="mobile-btn btn-180"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              handleTouchStart('rotate180');
-            }}
-          >
-            180°
-          </button>
-          <button
-            type="button"
-            className="mobile-btn btn-ccw"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              handleTouchStart('rotateCCW');
-            }}
-          >
-            ↺
-          </button>
-          <button
-            type="button"
-            className="mobile-btn btn-cw"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              handleTouchStart('rotateCW');
-            }}
-          >
-            ↻
-          </button>
+        <div
+          className="mobile-controls"
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          {/* Left Thumb Zone: Hard Drop + D-Pad */}
+          <div className="pad-zone pad-left">
+            <button
+              type="button"
+              className="mobile-btn btn-hard"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                handleTouchStart('hardDrop');
+              }}
+            >
+              ⤓ DROP
+            </button>
+            <div className="dpad-row">
+              <button
+                type="button"
+                className="mobile-btn btn-dir"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  handleTouchStart('left');
+                }}
+                onPointerUp={() => handleTouchEnd('left')}
+                onPointerCancel={() => handleTouchEnd('left')}
+              >
+                ◀
+              </button>
+              <button
+                type="button"
+                className="mobile-btn btn-dir"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  handleTouchStart('down');
+                }}
+                onPointerUp={() => handleTouchEnd('down')}
+                onPointerCancel={() => handleTouchEnd('down')}
+              >
+                ▼
+              </button>
+              <button
+                type="button"
+                className="mobile-btn btn-dir"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  handleTouchStart('right');
+                }}
+                onPointerUp={() => handleTouchEnd('right')}
+                onPointerCancel={() => handleTouchEnd('right')}
+              >
+                ▶
+              </button>
+            </div>
+          </div>
 
-          <button
-            type="button"
-            className="mobile-btn btn-left"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              handleTouchStart('left');
-            }}
-            onPointerUp={() => handleTouchEnd('left')}
-            onPointerLeave={() => handleTouchEnd('left')}
-            onPointerCancel={() => handleTouchEnd('left')}
-          >
-            ←
-          </button>
-          <button
-            type="button"
-            className="mobile-btn btn-down"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              handleTouchStart('down');
-            }}
-            onPointerUp={() => handleTouchEnd('down')}
-            onPointerLeave={() => handleTouchEnd('down')}
-            onPointerCancel={() => handleTouchEnd('down')}
-          >
-            ↓
-          </button>
-          <button
-            type="button"
-            className="mobile-btn btn-right"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              handleTouchStart('right');
-            }}
-            onPointerUp={() => handleTouchEnd('right')}
-            onPointerLeave={() => handleTouchEnd('right')}
-            onPointerCancel={() => handleTouchEnd('right')}
-          >
-            →
-          </button>
-          <button
-            type="button"
-            className="mobile-btn btn-hard"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              handleTouchStart('hardDrop');
-            }}
-          >
-            ⤓
-          </button>
+          {/* Right Thumb Zone: Hold / 180 + Rotations */}
+          <div className="pad-zone pad-right">
+            <div className="action-top-row">
+              <button
+                type="button"
+                className="mobile-btn btn-hold"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  handleTouchStart('hold');
+                }}
+              >
+                HOLD
+              </button>
+              <button
+                type="button"
+                className="mobile-btn btn-180"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  handleTouchStart('rotate180');
+                }}
+              >
+                180°
+              </button>
+            </div>
+            <div className="action-rot-row">
+              <button
+                type="button"
+                className="mobile-btn btn-rot"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  handleTouchStart('rotateCCW');
+                }}
+              >
+                ↺
+              </button>
+              <button
+                type="button"
+                className="mobile-btn btn-rot primary-rot"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  handleTouchStart('rotateCW');
+                }}
+              >
+                ↻
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

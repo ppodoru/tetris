@@ -11,6 +11,11 @@ export interface BoardFxHandle {
   resetFx: () => void;
 }
 
+interface MobileOpponentInfo {
+  engine: TetrisEngine;
+  title: string;
+}
+
 interface TetrisBoardProps {
   engine: TetrisEngine;
   title: string;
@@ -20,6 +25,7 @@ interface TetrisBoardProps {
   sprintTarget?: number;
   isCompact?: boolean;
   countdown?: number | null;
+  mobileOpponent?: MobileOpponentInfo;
 }
 
 interface Particle {
@@ -190,8 +196,93 @@ function drawStyledBlock(
   ctx.restore();
 }
 
+const MiniOpponentCanvas: React.FC<{ engine: TetrisEngine; title: string }> = ({
+  engine,
+  title,
+}) => {
+  const miniRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    let rafId: number;
+    const cell = 6;
+
+    const drawMini = () => {
+      const canvas = miniRef.current;
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = '#080b16';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          for (let y = 0; y < ROWS; y++) {
+            for (let x = 0; x < COLS; x++) {
+              const c = engine.grid[y][x];
+              if (c) {
+                ctx.fillStyle = c === 'G' ? '#6c748a' : COLORS[c as PieceType] || '#888';
+                ctx.fillRect(x * cell, y * cell, cell - 0.5, cell - 0.5);
+              }
+            }
+          }
+
+          if (engine.currentPiece && !engine.isGameOver) {
+            ctx.fillStyle = COLORS[engine.currentPiece.type];
+            engine.currentPiece.shape.forEach((row, rIdx) => {
+              row.forEach((val, cIdx) => {
+                if (val) {
+                  const py = engine.currentPiece!.y + rIdx;
+                  const px = engine.currentPiece!.x + cIdx;
+                  if (py >= 0) {
+                    ctx.fillRect(px * cell, py * cell, cell - 0.5, cell - 0.5);
+                  }
+                }
+              });
+            });
+          }
+
+          if (engine.isGameOver) {
+            ctx.fillStyle = 'rgba(255, 51, 85, 0.35)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          }
+        }
+      }
+      rafId = requestAnimationFrame(drawMini);
+    };
+
+    rafId = requestAnimationFrame(drawMini);
+    return () => cancelAnimationFrame(rafId);
+  }, [engine]);
+
+  return (
+    <div className="panel-box mobile-opponent-box">
+      <div className="panel-label mobile-opp-title" title={title}>
+        {title}
+      </div>
+      <canvas
+        ref={miniRef}
+        width={COLS * 6}
+        height={ROWS * 6}
+        className="mobile-opp-canvas"
+      />
+      <div className="mobile-opp-lines">L: {engine.linesCleared}</div>
+    </div>
+  );
+};
+
 const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
-  ({ engine, title, subtitle, isBattle, elapsedSec, sprintTarget, isCompact = false, countdown }, ref) => {
+  (
+    {
+      engine,
+      title,
+      subtitle,
+      isBattle,
+      elapsedSec,
+      sprintTarget,
+      isCompact = false,
+      countdown,
+      mobileOpponent,
+    },
+    ref
+  ) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const frameRef = useRef<HTMLDivElement>(null);
     const particlesRef = useRef<Particle[]>([]);
@@ -584,6 +675,13 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
               <div className="panel-label">HOLD</div>
               <PiecePreview type={engine.holdPiece} dimmed={!engine.canHold} />
             </div>
+
+            {mobileOpponent && (
+              <MiniOpponentCanvas
+                engine={mobileOpponent.engine}
+                title={mobileOpponent.title}
+              />
+            )}
 
             <div className="panel-box stats-box">
               <div className="stat-item">
