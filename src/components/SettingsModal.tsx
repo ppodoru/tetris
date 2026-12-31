@@ -189,6 +189,20 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               <small>최대치(40)로 설정하면 ↓ 키를 누를 때 바닥까지 즉시 낙하합니다</small>
             </div>
 
+            <label className="toggle-row">
+              <div className="toggle-copy">
+                <span>모바일 양방향 회전 (좌탭 ↺ / 우탭 ↻)</span>
+                <small>
+                  끄면 어디를 탭해도 시계(↻) 한 방향으로 회전합니다. 두 손가락 동시 탭은 180° 회전!
+                </small>
+              </div>
+              <input
+                type="checkbox"
+                checked={visual.mobileTwoWayRotate}
+                onChange={(e) => onChangeVisual({ mobileTwoWayRotate: e.target.checked })}
+              />
+            </label>
+
             <div className="settings-footer-actions">
               <button
                 type="button"

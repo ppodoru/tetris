@@ -125,6 +125,14 @@ function App() {
     horizontalMoved: boolean;
     holdTriggered: boolean;
   } | null>(null);
+  const activePointersRef = useRef<
+    Map<number, { startX: number; startY: number; startTime: number }>
+  >(new Map());
+  const twoFingerStateRef = useRef<{
+    active: boolean;
+    triggered: boolean;
+    startedAt: number;
+  }>({ active: false, triggered: false, startedAt: 0 });
 
   // Settings
   const [bindings, setBindings] = useState<KeyBindings>(loadBindings);
@@ -1559,7 +1567,17 @@ function App() {
   };
 
   const runTouchAction = useCallback(
-    (action: 'left' | 'right' | 'down' | 'rotateCW' | 'rotateCCW' | 'hardDrop' | 'hold') => {
+    (
+      action:
+        | 'left'
+        | 'right'
+        | 'down'
+        | 'rotateCW'
+        | 'rotateCCW'
+        | 'rotate180'
+        | 'hardDrop'
+        | 'hold'
+    ) => {
       if (!isPlayActive) return;
       if (action === 'left') {
         haptic(5);
@@ -1575,6 +1593,9 @@ function App() {
       } else if (action === 'rotateCCW') {
         haptic(8);
         playerEngine.rotate(false);
+      } else if (action === 'rotate180') {
+        haptic(12);
+        playerEngine.rotate180();
       } else if (action === 'hardDrop') {
         haptic(16);
         playerEngine.hardDrop();
@@ -1598,48 +1619,87 @@ function App() {
       return;
     }
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    gestureRef.current = {
-      pointerId: e.pointerId,
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture is unavailable for secondary pointer
+    }
+
+    const now = performance.now();
+    activePointersRef.current.set(e.pointerId, {
       startX: e.clientX,
       startY: e.clientY,
-      lastStepX: e.clientX,
-      lastStepY: e.clientY,
-      startTime: performance.now(),
-      moved: false,
-      horizontalMoved: false,
-      holdTriggered: false,
-    };
+      startTime: now,
+    });
+
+    // Detect two-finger tap for 180-degree rotation
+    if (activePointersRef.current.size === 2) {
+      const primary = gestureRef.current;
+      if (!primary || !primary.moved) {
+        twoFingerStateRef.current = { active: true, triggered: false, startedAt: now };
+        gestureRef.current = null;
+      }
+      return;
+    }
+
+    if (activePointersRef.current.size === 1) {
+      twoFingerStateRef.current = { active: false, triggered: false, startedAt: 0 };
+      gestureRef.current = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        lastStepX: e.clientX,
+        lastStepY: e.clientY,
+        startTime: now,
+        moved: false,
+        horizontalMoved: false,
+        holdTriggered: false,
+      };
+    }
   };
 
   const handleArenaPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    if (twoFingerStateRef.current.active) {
+      e.preventDefault();
+      const info = activePointersRef.current.get(e.pointerId);
+      if (info && Math.hypot(e.clientX - info.startX, e.clientY - info.startY) > 26) {
+        twoFingerStateRef.current.active = false;
+      }
+      return;
+    }
+
     const g = gestureRef.current;
     if (!g || !isPlayActive || g.pointerId !== e.pointerId) return;
     e.preventDefault();
 
-    const cellPx = Math.max(22, Math.min(32, window.innerWidth / 14));
+    // Tuned horizontal step width for steadier 1-cell micro-adjustments on mobile
+    const cellPx = Math.max(26, Math.min(35, window.innerWidth / 12.5));
     const dx = e.clientX - g.lastStepX;
     const dy = e.clientY - g.lastStepY;
 
-    if (Math.abs(dx) >= cellPx) {
-      const steps = Math.trunc(dx / cellPx);
+    const horizThreshold = g.horizontalMoved ? cellPx : cellPx * 0.82;
+    if (Math.abs(dx) >= horizThreshold) {
+      const stepSize = g.horizontalMoved ? cellPx : horizThreshold;
+      const steps = Math.trunc(dx / stepSize);
       const dir = steps > 0 ? 'right' : 'left';
       for (let i = 0; i < Math.abs(steps); i++) {
         runTouchAction(dir);
       }
-      g.lastStepX += steps * cellPx;
+      g.lastStepX += steps * stepSize;
       g.lastStepY = e.clientY;
       g.moved = true;
       g.horizontalMoved = true;
       return;
     }
 
-    if (dy >= cellPx * 0.9 && Math.abs(dx) < cellPx * 0.75) {
-      const steps = Math.trunc(dy / (cellPx * 0.9));
+    // Require stronger downward intent while adjusting left/right so pieces don't slip downward accidentally
+    const downThreshold = g.horizontalMoved ? cellPx * 1.45 : cellPx * 0.92;
+    if (dy >= downThreshold && Math.abs(dx) < cellPx * 0.65) {
+      const steps = Math.trunc(dy / downThreshold);
       for (let i = 0; i < steps; i++) {
         runTouchAction('down');
       }
-      g.lastStepY += steps * cellPx * 0.9;
+      g.lastStepY += steps * downThreshold;
       g.moved = true;
     }
 
@@ -1653,6 +1713,26 @@ function App() {
   };
 
   const handleArenaPointerUp = (e: React.PointerEvent<HTMLElement>) => {
+    const pointerInfo = activePointersRef.current.get(e.pointerId);
+    activePointersRef.current.delete(e.pointerId);
+
+    // Complete 2-finger tap -> 180-degree rotation
+    if (twoFingerStateRef.current.active) {
+      if (
+        !twoFingerStateRef.current.triggered &&
+        pointerInfo &&
+        performance.now() - twoFingerStateRef.current.startedAt < 280 &&
+        Math.hypot(e.clientX - pointerInfo.startX, e.clientY - pointerInfo.startY) < 24
+      ) {
+        twoFingerStateRef.current.triggered = true;
+        runTouchAction('rotate180');
+      }
+      if (activePointersRef.current.size === 0) {
+        twoFingerStateRef.current = { active: false, triggered: false, startedAt: 0 };
+      }
+      return;
+    }
+
     const g = gestureRef.current;
     if (!g || !isPlayActive || g.pointerId !== e.pointerId) return;
     gestureRef.current = null;
@@ -1673,15 +1753,22 @@ function App() {
       return;
     }
 
-    // Short tap: Left half of screen -> Rotate CCW (↺), Right half -> Rotate CW (↻)
-    // Enables full left & right T-Spins on mobile with zero buttons!
+    // Short tap: default is 1-way CW (↻) anywhere; when enabled in Settings, Left half = CCW (↺) / Right half = CW (↻)
     if (!g.moved && dist < 16 && elapsed < 260) {
-      const isLeftHalf = e.clientX < window.innerWidth / 2;
-      runTouchAction(isLeftHalf ? 'rotateCCW' : 'rotateCW');
+      if (visualSettings.mobileTwoWayRotate) {
+        const isLeftHalf = e.clientX < window.innerWidth / 2;
+        runTouchAction(isLeftHalf ? 'rotateCCW' : 'rotateCW');
+      } else {
+        runTouchAction('rotateCW');
+      }
     }
   };
 
-  const handleArenaPointerCancel = () => {
+  const handleArenaPointerCancel = (e: React.PointerEvent<HTMLElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    if (activePointersRef.current.size === 0) {
+      twoFingerStateRef.current = { active: false, triggered: false, startedAt: 0 };
+    }
     gestureRef.current = null;
   };
 
@@ -2345,11 +2432,18 @@ function App() {
             )}
           </main>
 
-          {/* MOBILE GESTURE HINT BAR (Updated with Left/Right bidirectional rotation) */}
+          {/* MOBILE GESTURE HINT BAR */}
           {!isGameOver && !isPaused && (
             <div className="mobile-gesture-hint" aria-hidden="true">
-              <span>좌탭 ↺</span>
-              <span>우탭 ↻</span>
+              {visualSettings.mobileTwoWayRotate ? (
+                <>
+                  <span>좌탭 ↺</span>
+                  <span>우탭 ↻</span>
+                </>
+              ) : (
+                <span>탭 회전 ↻</span>
+              )}
+              <span>2손가락 180°</span>
               <span>드래그 이동</span>
               <span>↓플릭 드롭</span>
               <span>↑홀드</span>

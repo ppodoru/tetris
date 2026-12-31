@@ -2433,6 +2433,7 @@ kbd {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   padding: 10px 12px;
   background: rgba(255, 255, 255, 0.04);
   border-radius: 10px;
@@ -2440,9 +2441,22 @@ kbd {
   cursor: pointer;
 }
 
+.toggle-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.toggle-copy small {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
 .toggle-row input {
   width: 18px;
   height: 18px;
+  flex-shrink: 0;
   accent-color: var(--accent-cyan);
 }
 

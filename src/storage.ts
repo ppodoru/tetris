@@ -66,10 +66,12 @@ export function clearActiveRoomSession() {
 
 export interface VisualSettings {
   animatedBg: boolean;
+  mobileTwoWayRotate: boolean;
 }
 
 export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
   animatedBg: true,
+  mobileTwoWayRotate: false,
 };
 
 export function isLocalNetworkHost(): boolean {
@@ -187,6 +189,8 @@ export function loadVisualSettings(): VisualSettings {
     const parsed = JSON.parse(raw) as Partial<VisualSettings>;
     return {
       animatedBg: typeof parsed.animatedBg === 'boolean' ? parsed.animatedBg : true,
+      mobileTwoWayRotate:
+        typeof parsed.mobileTwoWayRotate === 'boolean' ? parsed.mobileTwoWayRotate : false,
     };
   } catch {
     return DEFAULT_VISUAL_SETTINGS;
