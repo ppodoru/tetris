@@ -3787,6 +3787,57 @@ kbd {
   background: rgba(255, 255, 255, 0.06);
 }
 
+/* LEADERBOARD INLINE GRADE PILLS (S+ / S / A / B / C) */
+.lb-val-with-grade {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.lb-grade-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 0.65rem;
+  font-weight: 900;
+  line-height: 1.25;
+  letter-spacing: 0.3px;
+  border: 1px solid currentColor;
+  flex-shrink: 0;
+}
+
+.lb-grade-pill.tier-s-plus {
+  color: #ffe066;
+  background: rgba(255, 214, 0, 0.18);
+  box-shadow: 0 0 10px rgba(255, 214, 0, 0.32);
+}
+
+.lb-grade-pill.tier-s {
+  color: #00e5ff;
+  background: rgba(0, 229, 255, 0.15);
+  box-shadow: 0 0 8px rgba(0, 229, 255, 0.25);
+}
+
+.lb-grade-pill.tier-a {
+  color: #d49bff;
+  background: rgba(192, 72, 255, 0.16);
+}
+
+.lb-grade-pill.tier-b {
+  color: #00e676;
+  background: rgba(0, 230, 118, 0.14);
+}
+
+.lb-grade-pill.tier-c {
+  color: #93a1c2;
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(147, 161, 194, 0.35);
+}
+
 /* AWARD CHIPS */
 .awards-row {
   display: flex;

@@ -4,11 +4,13 @@ import {
   computeAIRankings,
   computeBattleRankings,
   computeMarathonRankings,
+  computeSoloGrade,
   computeSprintRankings,
   computeTSpinFreeRankings,
   computeTSpinRushRankings,
   countTotalUniquePlayers,
   getRecentMatches,
+  type GradeInfo,
   type LeaderboardStore,
 } from '../leaderboard';
 import { formatShortDate, formatTime } from '../storage';
@@ -68,6 +70,17 @@ const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
     if (rank === 3) return <span className="rank-medal bronze">3</span>;
     return <span className="rank-num">{rank}</span>;
   };
+
+  const renderGradePill = (g: GradeInfo) => (
+    <span className={`lb-grade-pill tier-${g.tier}`}>{g.grade}</span>
+  );
+
+  const activeRushDiff =
+    tspinSubTab === 'rush-mid'
+      ? 'intermediate'
+      : tspinSubTab === 'rush-adv'
+        ? 'advanced'
+        : 'beginner';
 
   return (
     <div className="leaderboard-card">
@@ -200,15 +213,23 @@ const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {sprintList.slice(0, 15).map((entry, i) => (
-                  <tr key={entry.name} className={entry.name === playerName ? 'is-me' : ''}>
-                    <td>{renderRankBadge(i + 1)}</td>
-                    <td className="player-col">{entry.name}</td>
-                    <td className="elo-col">{formatTime(entry.bestSprintSec)}</td>
-                    <td className="mono-col">{entry.sprintPps.toFixed(2)}</td>
-                    <td className="date-col">{formatShortDate(entry.achievedAt)}</td>
-                  </tr>
-                ))}
+                {sprintList.slice(0, 15).map((entry, i) => {
+                  const grade = computeSoloGrade('sprint', entry.bestSprintSec);
+                  return (
+                    <tr key={entry.name} className={entry.name === playerName ? 'is-me' : ''}>
+                      <td>{renderRankBadge(i + 1)}</td>
+                      <td className="player-col">{entry.name}</td>
+                      <td className="elo-col">
+                        <span className="lb-val-with-grade">
+                          {renderGradePill(grade)}
+                          <span>{formatTime(entry.bestSprintSec)}</span>
+                        </span>
+                      </td>
+                      <td className="mono-col">{entry.sprintPps.toFixed(2)}</td>
+                      <td className="date-col">{formatShortDate(entry.achievedAt)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           ))}
@@ -288,17 +309,25 @@ const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
                     </tr>
                   </thead>
                   <tbody>
-                    {tspinRushList.slice(0, 15).map((entry, i) => (
-                      <tr key={entry.name} className={entry.name === playerName ? 'is-me' : ''}>
-                        <td>{renderRankBadge(i + 1)}</td>
-                        <td className="player-col">{entry.name}</td>
-                        <td className="elo-col">{formatTime(entry.bestSec)}</td>
-                        <td className="mono-col">
-                          {entry.mistakes === 0 ? 'PERFECT' : `${entry.mistakes}회`}
-                        </td>
-                        <td className="date-col">{formatShortDate(entry.achievedAt)}</td>
-                      </tr>
-                    ))}
+                    {tspinRushList.slice(0, 15).map((entry, i) => {
+                      const grade = computeSoloGrade('tspin-rush', entry.bestSec, activeRushDiff);
+                      return (
+                        <tr key={entry.name} className={entry.name === playerName ? 'is-me' : ''}>
+                          <td>{renderRankBadge(i + 1)}</td>
+                          <td className="player-col">{entry.name}</td>
+                          <td className="elo-col">
+                            <span className="lb-val-with-grade">
+                              {renderGradePill(grade)}
+                              <span>{formatTime(entry.bestSec)}</span>
+                            </span>
+                          </td>
+                          <td className="mono-col">
+                            {entry.mistakes === 0 ? 'PERFECT' : `${entry.mistakes}회`}
+                          </td>
+                          <td className="date-col">{formatShortDate(entry.achievedAt)}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )
@@ -329,15 +358,23 @@ const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {tspinFreeList.slice(0, 15).map((entry, i) => (
-                    <tr key={entry.name} className={entry.name === playerName ? 'is-me' : ''}>
-                      <td>{renderRankBadge(i + 1)}</td>
-                      <td className="player-col">{entry.name}</td>
-                      <td className="elo-col">{formatTime(entry.bestSec)}</td>
-                      <td className="mono-col">{entry.pps.toFixed(2)}</td>
-                      <td className="date-col">{formatShortDate(entry.achievedAt)}</td>
-                    </tr>
-                  ))}
+                  {tspinFreeList.slice(0, 15).map((entry, i) => {
+                    const grade = computeSoloGrade('tspin-free', entry.bestSec);
+                    return (
+                      <tr key={entry.name} className={entry.name === playerName ? 'is-me' : ''}>
+                        <td>{renderRankBadge(i + 1)}</td>
+                        <td className="player-col">{entry.name}</td>
+                        <td className="elo-col">
+                          <span className="lb-val-with-grade">
+                            {renderGradePill(grade)}
+                            <span>{formatTime(entry.bestSec)}</span>
+                          </span>
+                        </td>
+                        <td className="mono-col">{entry.pps.toFixed(2)}</td>
+                        <td className="date-col">{formatShortDate(entry.achievedAt)}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}
@@ -362,15 +399,23 @@ const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {marathonList.slice(0, 15).map((entry, i) => (
-                  <tr key={entry.name} className={entry.name === playerName ? 'is-me' : ''}>
-                    <td>{renderRankBadge(i + 1)}</td>
-                    <td className="player-col">{entry.name}</td>
-                    <td className="elo-col">{entry.bestScore.toLocaleString()}</td>
-                    <td className="mono-col">LV.{entry.level}</td>
-                    <td className="mono-col">{entry.lines}</td>
-                  </tr>
-                ))}
+                {marathonList.slice(0, 15).map((entry, i) => {
+                  const grade = computeSoloGrade('marathon', entry.bestScore);
+                  return (
+                    <tr key={entry.name} className={entry.name === playerName ? 'is-me' : ''}>
+                      <td>{renderRankBadge(i + 1)}</td>
+                      <td className="player-col">{entry.name}</td>
+                      <td className="elo-col">
+                        <span className="lb-val-with-grade">
+                          {renderGradePill(grade)}
+                          <span>{entry.bestScore.toLocaleString()}</span>
+                        </span>
+                      </td>
+                      <td className="mono-col">LV.{entry.level}</td>
+                      <td className="mono-col">{entry.lines}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           ))}

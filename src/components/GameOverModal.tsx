@@ -12,9 +12,11 @@ import {
   computeAIRankings,
   computeBattleRankings,
   computeMarathonRankings,
+  computeSoloGrade,
   computeSprintRankings,
   computeTSpinFreeRankings,
   computeTSpinRushRankings,
+  type GradeInfo,
   type LeaderboardStore,
 } from '../leaderboard';
 import { formatTime } from '../storage';
@@ -154,41 +156,23 @@ function computeGrade(
   elapsedSec: number,
   score: number,
   rushDifficulty: TSpinRushDifficulty = 'beginner'
-): { grade: string; tier: 's-plus' | 's' | 'a' | 'b' | 'c' } {
+): GradeInfo {
   if (gameMode === 'sprint') {
-    if (!didWin) return { grade: 'C', tier: 'c' };
-    if (elapsedSec <= 45) return { grade: 'S+', tier: 's-plus' };
-    if (elapsedSec <= 65) return { grade: 'S', tier: 's' };
-    if (elapsedSec <= 95) return { grade: 'A', tier: 'a' };
-    if (elapsedSec <= 130) return { grade: 'B', tier: 'b' };
-    return { grade: 'C', tier: 'c' };
+    return didWin ? computeSoloGrade('sprint', elapsedSec) : { grade: 'C', tier: 'c' };
   }
 
   if (gameMode === 'tspin-rush') {
-    if (!didWin) return { grade: 'C', tier: 'c' };
-    const mult = rushDifficulty === 'beginner' ? 1 : 1.55;
-    if (elapsedSec <= 26 * mult) return { grade: 'S+', tier: 's-plus' };
-    if (elapsedSec <= 38 * mult) return { grade: 'S', tier: 's' };
-    if (elapsedSec <= 55 * mult) return { grade: 'A', tier: 'a' };
-    if (elapsedSec <= 80 * mult) return { grade: 'B', tier: 'b' };
-    return { grade: 'C', tier: 'c' };
+    return didWin
+      ? computeSoloGrade('tspin-rush', elapsedSec, rushDifficulty)
+      : { grade: 'C', tier: 'c' };
   }
 
   if (gameMode === 'tspin-free') {
-    if (!didWin) return { grade: 'C', tier: 'c' };
-    if (elapsedSec <= 65) return { grade: 'S+', tier: 's-plus' };
-    if (elapsedSec <= 95) return { grade: 'S', tier: 's' };
-    if (elapsedSec <= 140) return { grade: 'A', tier: 'a' };
-    if (elapsedSec <= 200) return { grade: 'B', tier: 'b' };
-    return { grade: 'C', tier: 'c' };
+    return didWin ? computeSoloGrade('tspin-free', elapsedSec) : { grade: 'C', tier: 'c' };
   }
 
   if (gameMode === 'marathon') {
-    if (score >= 80000) return { grade: 'S+', tier: 's-plus' };
-    if (score >= 45000) return { grade: 'S', tier: 's' };
-    if (score >= 22000) return { grade: 'A', tier: 'a' };
-    if (score >= 8000) return { grade: 'B', tier: 'b' };
-    return { grade: 'C', tier: 'c' };
+    return computeSoloGrade('marathon', score);
   }
 
   // Battle rating (VS AI / Online 1v1)
@@ -383,7 +367,14 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
 
   // Build compact mode-matched leaderboard rows (Top 3 + player's own rank if outside top 3)
   const miniBoard = useMemo(() => {
-    type Row = { rank: number; name: string; primary: string; secondary: string; isMe: boolean };
+    type Row = {
+      rank: number;
+      name: string;
+      primary: string;
+      secondary: string;
+      grade?: GradeInfo;
+      isMe: boolean;
+    };
     let title = 'LEADERBOARD';
     let rows: Row[] = [];
 
@@ -403,6 +394,7 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
         name: e.name,
         primary: formatTime(e.bestSprintSec),
         secondary: `${e.sprintPps.toFixed(2)} PPS`,
+        grade: computeSoloGrade('sprint', e.bestSprintSec),
         isMe: e.name === cleanName,
       }));
     } else if (gameMode === 'tspin-rush') {
@@ -413,6 +405,7 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
         name: e.name,
         primary: formatTime(e.bestSec),
         secondary: e.mistakes === 0 ? 'NO MISS' : `실수 ${e.mistakes}회`,
+        grade: computeSoloGrade('tspin-rush', e.bestSec, rushDifficulty),
         isMe: e.name === cleanName,
       }));
     } else if (gameMode === 'tspin-free') {
@@ -423,6 +416,7 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
         name: e.name,
         primary: formatTime(e.bestSec),
         secondary: `${e.pps.toFixed(2)} PPS`,
+        grade: computeSoloGrade('tspin-free', e.bestSec),
         isMe: e.name === cleanName,
       }));
     } else if (gameMode === 'marathon') {
@@ -432,6 +426,7 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
         name: e.name,
         primary: e.bestScore.toLocaleString(),
         secondary: `LV.${e.level}`,
+        grade: computeSoloGrade('marathon', e.bestScore),
         isMe: e.name === cleanName,
       }));
     } else if (gameMode === 'ai') {
@@ -611,6 +606,11 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
                         {row.rank}
                       </span>
                       <span className="result-lb-name">{row.name}</span>
+                      {row.grade && (
+                        <span className={`lb-grade-pill tier-${row.grade.tier}`}>
+                          {row.grade.grade}
+                        </span>
+                      )}
                       <strong className="result-lb-primary">{row.primary}</strong>
                       <span className="result-lb-secondary">{row.secondary}</span>
                     </div>

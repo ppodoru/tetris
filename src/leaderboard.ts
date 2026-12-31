@@ -949,6 +949,51 @@ export function getRecentMatches(store: LeaderboardStore, limit = 25): MatchReco
     .slice(0, limit);
 }
 
+export type GradeTier = 's-plus' | 's' | 'a' | 'b' | 'c';
+
+export interface GradeInfo {
+  grade: string;
+  tier: GradeTier;
+}
+
+export function computeSoloGrade(
+  mode: 'sprint' | 'tspin-rush' | 'tspin-free' | 'marathon',
+  value: number,
+  rushDifficulty: TSpinRushDifficulty = 'beginner'
+): GradeInfo {
+  if (mode === 'sprint') {
+    if (value <= 45) return { grade: 'S+', tier: 's-plus' };
+    if (value <= 65) return { grade: 'S', tier: 's' };
+    if (value <= 95) return { grade: 'A', tier: 'a' };
+    if (value <= 130) return { grade: 'B', tier: 'b' };
+    return { grade: 'C', tier: 'c' };
+  }
+
+  if (mode === 'tspin-rush') {
+    const mult = rushDifficulty === 'beginner' ? 1 : 1.55;
+    if (value <= 26 * mult) return { grade: 'S+', tier: 's-plus' };
+    if (value <= 38 * mult) return { grade: 'S', tier: 's' };
+    if (value <= 55 * mult) return { grade: 'A', tier: 'a' };
+    if (value <= 80 * mult) return { grade: 'B', tier: 'b' };
+    return { grade: 'C', tier: 'c' };
+  }
+
+  if (mode === 'tspin-free') {
+    if (value <= 65) return { grade: 'S+', tier: 's-plus' };
+    if (value <= 95) return { grade: 'S', tier: 's' };
+    if (value <= 140) return { grade: 'A', tier: 'a' };
+    if (value <= 200) return { grade: 'B', tier: 'b' };
+    return { grade: 'C', tier: 'c' };
+  }
+
+  // marathon (score)
+  if (value >= 80000) return { grade: 'S+', tier: 's-plus' };
+  if (value >= 45000) return { grade: 'S', tier: 's' };
+  if (value >= 22000) return { grade: 'A', tier: 'a' };
+  if (value >= 8000) return { grade: 'B', tier: 'b' };
+  return { grade: 'C', tier: 'c' };
+}
+
 export function countTotalUniquePlayers(store: LeaderboardStore): number {
   const names = new Set<string>();
   Object.keys(store.solo).forEach((n) => names.add(n));
