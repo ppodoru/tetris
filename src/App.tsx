@@ -72,6 +72,7 @@ import {
   loadDrillStats,
   markTutorialStepCompleted,
   saveDrillStats,
+  type DrillCategory,
   type DrillFilter,
   type DrillScenario,
   type DrillStats,
@@ -221,6 +222,7 @@ function App() {
   const [rushScenario, setRushScenario] = useState<DrillScenario | null>(null);
   const [tspinRushDiff, setTspinRushDiff] = useState<TSpinRushDifficulty>('beginner');
   const [rushPracticeMode, setRushPracticeMode] = useState(false);
+  const [showRushStartChoice, setShowRushStartChoice] = useState(false);
   const [freeTspins, setFreeTspins] = useState(0);
   const [tspinFreeRule, setTspinFreeRule] = useState<TSpinFreeRule>('count10');
   const rushSolvedRef = useRef(0);
@@ -231,6 +233,8 @@ function App() {
   const rushPracticeModeRef = useRef(false);
   const rushBusyRef = useRef(false);
   const rushTimerRef = useRef<number | null>(null);
+  const rushUsedCategoriesRef = useRef<Set<DrillCategory>>(new Set());
+  const rushUsedVariantsRef = useRef<Set<string>>(new Set());
   const freeTspinsRef = useRef(0);
   const tspinFreeRuleRef = useRef<TSpinFreeRule>('count10');
 
@@ -511,13 +515,24 @@ function App() {
       rushMistakesRef.current = 0;
       rushPenaltySecRef.current = 0;
       rushBusyRef.current = false;
+      rushUsedCategoriesRef.current.clear();
+      rushUsedVariantsRef.current.clear();
       freeTspinsRef.current = 0;
       setRushSolved(0);
       setRushMistakes(0);
       setFreeTspins(0);
 
       if (mode === 'tspin-rush') {
-        const first = generateRushWaveScenario(0, undefined, tspinRushDiffRef.current);
+        const first = generateRushWaveScenario(
+          0,
+          undefined,
+          tspinRushDiffRef.current,
+          undefined,
+          rushUsedCategoriesRef.current,
+          rushUsedVariantsRef.current
+        );
+        rushUsedCategoriesRef.current.add(first.category);
+        if (first.variantKey) rushUsedVariantsRef.current.add(first.variantKey);
         rushScenarioRef.current = first;
         setRushScenario(first);
         playerEngine.loadScenario({
@@ -589,8 +604,12 @@ function App() {
       rushSolvedRef.current,
       prev?.category,
       tspinRushDiffRef.current,
-      prev?.variantKey
+      prev?.variantKey,
+      rushUsedCategoriesRef.current,
+      rushUsedVariantsRef.current
     );
+    rushUsedCategoriesRef.current.add(nextSc.category);
+    if (nextSc.variantKey) rushUsedVariantsRef.current.add(nextSc.variantKey);
     rushScenarioRef.current = nextSc;
     setRushScenario(nextSc);
     playerEngine.loadScenario({
@@ -602,6 +621,36 @@ function App() {
     forceRender();
     setTimeout(() => appRef.current?.focus(), 0);
   }, [clearRushTimer, clearInputTimers, playerEngine, forceRender]);
+
+  const launchTSpinRush = useCallback(
+    (practice: boolean) => {
+      setShowRushStartChoice(false);
+      rushPracticeModeRef.current = practice;
+      setRushPracticeMode(practice);
+      beginSession('tspin-rush');
+    },
+    [beginSession]
+  );
+
+  // Keyboard shortcuts inside T-Spin Rush start mode choice modal
+  useEffect(() => {
+    if (!showRushStartChoice || isGameStarted) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        setShowRushStartChoice(false);
+      } else if (e.code === 'Digit1' || e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        launchTSpinRush(false);
+      } else if (e.code === 'Digit2') {
+        e.preventDefault();
+        launchTSpinRush(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showRushStartChoice, isGameStarted, launchTSpinRush]);
 
   const handleToggleRushPractice = useCallback(() => {
     if (!rushPracticeModeRef.current) {
@@ -1013,7 +1062,7 @@ function App() {
                   soundEngine.playMilestone(3);
                   soundEngine.setBgmLevel(10);
                 } else if (diff === 'advanced' && rem === 2) {
-                  playerFxRef.current?.triggerMilestone('FINAL 2!', '7-BAG FINALE!', '#ffd600');
+                  playerFxRef.current?.triggerMilestone('FINAL 2!', 'TST BUILD FINALE!', '#ffd600');
                   soundEngine.playMilestone(3);
                   soundEngine.setBgmLevel(10);
                 } else if (rem <= (target <= 5 ? 2 : 3)) {
@@ -1031,8 +1080,12 @@ function App() {
                     nextSolved,
                     scenario.category,
                     diff,
-                    scenario.variantKey
+                    scenario.variantKey,
+                    rushUsedCategoriesRef.current,
+                    rushUsedVariantsRef.current
                   );
+                  rushUsedCategoriesRef.current.add(nextSc.category);
+                  if (nextSc.variantKey) rushUsedVariantsRef.current.add(nextSc.variantKey);
                   rushScenarioRef.current = nextSc;
                   setRushScenario(nextSc);
                   playerEngine.loadScenario({
@@ -2652,11 +2705,7 @@ function App() {
           onStartAI={() => beginSession('ai')}
           onStartSprint={() => beginSession('sprint')}
           onStartMarathon={() => beginSession('marathon')}
-          onStartTSpinRush={() => {
-            rushPracticeModeRef.current = false;
-            setRushPracticeMode(false);
-            beginSession('tspin-rush');
-          }}
+          onStartTSpinRush={() => setShowRushStartChoice(true)}
           onStartTSpinFree={() => beginSession('tspin-free')}
           onStartTutorial={() => {
             const basicNext = BASIC_TUTORIAL_STEPS.findIndex(
@@ -3102,6 +3151,80 @@ function App() {
               : undefined
           }
         />
+      )}
+
+      {/* T-SPIN RUSH START CHOICE MODAL (Ranked vs Practice Mode) */}
+      {!isGameStarted && showRushStartChoice && (
+        <div className="modal-backdrop" onClick={() => setShowRushStartChoice(false)}>
+          <div
+            className="glass-modal rush-choice-modal"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="T-Spin 러시 시작 방식 선택"
+          >
+            <span className="banner-kicker pink">PUZZLE RUSH</span>
+            <h2>T-Spin 러시 시작</h2>
+
+            <div className="rush-choice-diffs">
+              {(['beginner', 'intermediate', 'advanced'] as TSpinRushDifficulty[]).map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  className={`rush-choice-diff-btn ${tspinRushDiff === d ? 'active' : ''}`}
+                  onClick={() => setTspinRushDiff(d)}
+                >
+                  <strong>{TSPIN_RUSH_MODES[d].shortLabel}</strong>
+                  <span>{TSPIN_RUSH_MODES[d].target}문제</span>
+                </button>
+              ))}
+            </div>
+
+            <p className="rush-choice-summary">{TSPIN_RUSH_MODES[tspinRushDiff].summary}</p>
+
+            <div className="rush-choice-cards">
+              <button
+                type="button"
+                className="rush-mode-card ranked"
+                onClick={() => launchTSpinRush(false)}
+              >
+                <div className="rush-mode-card-head">
+                  <strong>실전 모드</strong>
+                  <span className="rush-mode-tag ranked">랭킹 기록</span>
+                </div>
+                <p>힌트 없이 타임어택에 도전합니다. 클리어 시 리더보드에 기록됩니다.</p>
+                <div className="rush-mode-meta">
+                  <span>실수 +2.5초</span>
+                  <kbd>Enter / 1</kbd>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="rush-mode-card practice"
+                onClick={() => launchTSpinRush(true)}
+              >
+                <div className="rush-mode-card-head">
+                  <strong>연습 모드</strong>
+                  <span className="rush-mode-tag practice">힌트 가이드</span>
+                </div>
+                <p>정답 칸과 조작 힌트를 보며 익힙니다. 문제 스킵 가능 (기록 미저장)</p>
+                <div className="rush-mode-meta">
+                  <span>힌트 ON · N 스킵</span>
+                  <kbd>2</kbd>
+                </div>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="btn-ghost rush-choice-cancel"
+              onClick={() => setShowRushStartChoice(false)}
+            >
+              취소 (ESC)
+            </button>
+          </div>
+        </div>
       )}
 
       {/* CREATE ROOM CHOICE MODAL (when a previous host room session exists) */}

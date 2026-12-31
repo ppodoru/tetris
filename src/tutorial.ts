@@ -68,6 +68,11 @@ export type DrillCategory =
   | 'stsd-build'
   | 'double-clear-tsd'
   | 'mid-4piece-build'
+  | 'hold-b2b-tsd'
+  | 'triple-setup-tst'
+  | 'mid-4piece-oroof'
+  | 'mid-4piece-mko'
+  | 'skim-tst'
   | 'full-build';
 
 export type DrillFilter = 'all' | 'basics' | 'setup' | 'pro' | 'build';
@@ -96,6 +101,11 @@ export const DRILL_FILTERS: Array<{ id: DrillFilter; label: string; categories: 
         'stsd-build',
         'double-clear-tsd',
         'mid-4piece-build',
+        'hold-b2b-tsd',
+        'triple-setup-tst',
+        'mid-4piece-oroof',
+        'mid-4piece-mko',
+        'skim-tst',
         'full-build',
       ],
     },
@@ -114,6 +124,7 @@ export const DRILL_FILTERS: Array<{ id: DrillFilter; label: string; categories: 
         'clear-then-tsd',
         'hold-setup-tsd',
         'double-clear-tsd',
+        'hold-b2b-tsd',
       ],
     },
     {
@@ -127,6 +138,10 @@ export const DRILL_FILTERS: Array<{ id: DrillFilter; label: string; categories: 
         'stsd-build',
         'opening-tsd',
         'mid-4piece-build',
+        'triple-setup-tst',
+        'mid-4piece-oroof',
+        'mid-4piece-mko',
+        'skim-tst',
       ],
     },
     {
@@ -1381,7 +1396,7 @@ export function generateDrillScenario(
   return createDrillScenarioBySpec(category);
 }
 
-// Empty-board 7-Bag full-build T-Spin Double openings (4 classic archetypes x L/R mirror = 8 builds!)
+// Empty-board full-build openings: 8 TSD (7-piece) + 6 TST (9-piece) = 14 full builds!
 interface FullBuildStepSpec {
   piece: PieceType;
   rotations: number[];
@@ -1394,6 +1409,8 @@ interface FullBuildStepSpec {
 
 interface FullBuildOpeningSpec {
   key: string;
+  archetype: string;
+  goalType: 'tsd' | 'tst';
   badge: string;
   title: string;
   subtitle: string;
@@ -1406,6 +1423,8 @@ export const FULL_BUILD_OPENINGS: FullBuildOpeningSpec[] = [
   // 1A. TKI-3 Flat Top (Left Roof -> CW TSD at cx=4)
   {
     key: 'tki3-cw',
+    archetype: 'tki3',
+    goalType: 'tsd',
     badge: '빌드 · TKI-3 ↻',
     title: 'TKI-3 풀 빌드 (좌측 ↻)',
     subtitle: '빈 보드에서 I→L→O→Z→S→J→T 순서로 7수 TSD 완성!',
@@ -1495,6 +1514,8 @@ export const FULL_BUILD_OPENINGS: FullBuildOpeningSpec[] = [
   // 1B. TKI-3 Mirror (Right Roof -> CCW TSD at cx=5)
   {
     key: 'tki3-ccw',
+    archetype: 'tki3',
+    goalType: 'tsd',
     badge: '빌드 · TKI-3 ↺',
     title: 'TKI-3 풀 빌드 (우측 ↺)',
     subtitle: '빈 보드에서 I→J→O→S→Z→L→T 순서로 7수 반시계 TSD!',
@@ -1585,6 +1606,8 @@ export const FULL_BUILD_OPENINGS: FullBuildOpeningSpec[] = [
   // 2A. O-Roof Donation Full Build (Left Roof by O -> CW TSD at cx=4)
   {
     key: 'oroof-cw',
+    archetype: 'oroof',
+    goalType: 'tsd',
     badge: '빌드 · O지붕 ↻',
     title: 'O-지붕 풀 빌드 (좌측 ↻)',
     subtitle: '빈 보드에서 I→J→L→S→Z→O(지붕)→T 순서로 7수 TSD!',
@@ -1674,6 +1697,8 @@ export const FULL_BUILD_OPENINGS: FullBuildOpeningSpec[] = [
   // 2B. O-Roof Donation Mirror (Right Roof by O -> CCW TSD at cx=5)
   {
     key: 'oroof-ccw',
+    archetype: 'oroof',
+    goalType: 'tsd',
     badge: '빌드 · O지붕 ↺',
     title: 'O-지붕 풀 빌드 (우측 ↺)',
     subtitle: '빈 보드에서 I→L→J→Z→S→O(지붕)→T 순서로 7수 반시계 TSD!',
@@ -1763,6 +1788,8 @@ export const FULL_BUILD_OPENINGS: FullBuildOpeningSpec[] = [
   // 3A. MKO Stack (J-Start -> Right Roof by Z -> CCW TSD at cx=3)
   {
     key: 'mko-ccw',
+    archetype: 'mko',
+    goalType: 'tsd',
     badge: '빌드 · MKO ↺',
     title: 'MKO 풀 빌드 (좌홈 ↺)',
     subtitle: '빈 보드에서 J→I→O→Z→S→L→T 순서로 7수 반시계 TSD!',
@@ -1853,6 +1880,8 @@ export const FULL_BUILD_OPENINGS: FullBuildOpeningSpec[] = [
   // 3B. MKO Stack Mirror (L-Start -> Left Roof by S -> CW TSD at cx=6)
   {
     key: 'mko-cw',
+    archetype: 'mko',
+    goalType: 'tsd',
     badge: '빌드 · MKO ↻',
     title: 'MKO 풀 빌드 (우홈 ↻)',
     subtitle: '빈 보드에서 L→I→O→S→Z→J→T 순서로 7수 시계 TSD!',
@@ -1942,6 +1971,8 @@ export const FULL_BUILD_OPENINGS: FullBuildOpeningSpec[] = [
   // 4A. O-Corner Side Build (O-Start -> CW TSD at cx=6)
   {
     key: 'ocorner-cw',
+    archetype: 'ocorner',
+    goalType: 'tsd',
     badge: '빌드 · O스타트 ↻',
     title: 'O-스타트 풀 빌드 (우홈 ↻)',
     subtitle: 'O가 먼저 나올 때! O→I→L→J→S→Z→T 7수 시계 TSD!',
@@ -2031,6 +2062,8 @@ export const FULL_BUILD_OPENINGS: FullBuildOpeningSpec[] = [
   // 4B. O-Corner Side Build Mirror (O-Start -> CCW TSD at cx=3)
   {
     key: 'ocorner-ccw',
+    archetype: 'ocorner',
+    goalType: 'tsd',
     badge: '빌드 · O스타트 ↺',
     title: 'O-스타트 풀 빌드 (좌홈 ↺)',
     subtitle: 'O가 먼저 나올 때! O→I→J→L→Z→S→T 7수 반시계 TSD!',
@@ -2118,24 +2151,748 @@ export const FULL_BUILD_OPENINGS: FullBuildOpeningSpec[] = [
       },
     ],
   },
+  // 5A. Empty-Board TST Tower: J-Overhang (9 pieces -> CW TST +6 Attack at cx=5)
+  {
+    key: 'tst-jtower-cw',
+    archetype: 'tst-jtower',
+    goalType: 'tst',
+    badge: '빌드 · TST J타워 ↻',
+    title: 'TST J-타워 풀 빌드 (우측 ↻)',
+    subtitle: '빈 보드 9수 빌드! 1차 T로 홈을 만들고 J 지붕 → 6줄 TST!',
+    tsdCx: 5,
+    spinDir: 'cw',
+    steps: [
+      {
+        piece: 'L',
+        rotations: [0],
+        minCol: 6,
+        rotTitle: '[1/9] L을 기본(──┘) 모양으로!',
+        dropTitle: '[1/9] 오른쪽 바닥(7열)에 L 배치!',
+        cells: [
+          { x: 8, y: 18 },
+          { x: 6, y: 19 },
+          { x: 7, y: 19 },
+          { x: 8, y: 19 },
+        ],
+      },
+      {
+        piece: 'I',
+        rotations: [1, 3],
+        minCol: 9,
+        rotTitle: '[2/9] I를 세로로 회전!',
+        dropTitle: '[2/9] 오른쪽 벽 끝(10열)에 I 기둥!',
+        cells: [
+          { x: 9, y: 16 },
+          { x: 9, y: 17 },
+          { x: 9, y: 18 },
+          { x: 9, y: 19 },
+        ],
+      },
+      {
+        piece: 'T',
+        rotations: [2],
+        minCol: 6,
+        rotTitle: '[3/9] 1차 T를 180°(ㅜ) 회전!',
+        dropTitle: '[3/9] L 위에 T를 얹어 TST 노치 제작!',
+        cells: [
+          { x: 6, y: 17 },
+          { x: 7, y: 17 },
+          { x: 8, y: 17 },
+          { x: 7, y: 18 },
+        ],
+      },
+      {
+        piece: 'J',
+        rotations: [0],
+        minCol: 0,
+        rotTitle: '[4/9] J를 기본(└──) 모양으로!',
+        dropTitle: '[4/9] 왼쪽 바닥(1열)에 J 배치!',
+        cells: [
+          { x: 0, y: 18 },
+          { x: 0, y: 19 },
+          { x: 1, y: 19 },
+          { x: 2, y: 19 },
+        ],
+      },
+      {
+        piece: 'O',
+        rotations: [0, 1, 2, 3],
+        minCol: 3,
+        rotTitle: '[5/9] O 이동',
+        dropTitle: '[5/9] J 바로 옆 바닥에 O 배치!',
+        cells: [
+          { x: 3, y: 18 },
+          { x: 4, y: 18 },
+          { x: 3, y: 19 },
+          { x: 4, y: 19 },
+        ],
+      },
+      {
+        piece: 'S',
+        rotations: [1, 3],
+        minCol: 0,
+        rotTitle: '[6/9] S를 세로로 회전!',
+        dropTitle: '[6/9] 왼쪽 벽 J 위에 S 세우기!',
+        cells: [
+          { x: 0, y: 16 },
+          { x: 0, y: 17 },
+          { x: 1, y: 17 },
+          { x: 1, y: 18 },
+        ],
+      },
+      {
+        piece: 'Z',
+        rotations: [1, 3],
+        minCol: 2,
+        rotTitle: '[7/9] Z를 세로로 회전!',
+        dropTitle: '[7/9] 중앙 빈칸에 Z 세우기!',
+        cells: [
+          { x: 3, y: 16 },
+          { x: 2, y: 17 },
+          { x: 3, y: 17 },
+          { x: 2, y: 18 },
+        ],
+      },
+      {
+        piece: 'J',
+        rotations: [1],
+        minCol: 4,
+        rotTitle: '[8/9] J를 세로(┌)로 시계 회전!',
+        dropTitle: '[8/9] J로 TST 지붕(오버행) 완성!',
+        cells: [
+          { x: 4, y: 15 },
+          { x: 5, y: 15 },
+          { x: 4, y: 16 },
+          { x: 4, y: 17 },
+        ],
+      },
+    ],
+  },
+  // 5B. Empty-Board TST Tower Mirror: L-Overhang (9 pieces -> CCW TST +6 Attack at cx=4)
+  {
+    key: 'tst-ltower-ccw',
+    archetype: 'tst-jtower',
+    goalType: 'tst',
+    badge: '빌드 · TST L타워 ↺',
+    title: 'TST L-타워 풀 빌드 (좌측 ↺)',
+    subtitle: '빈 보드 9수 빌드! 1차 T로 홈을 만들고 L 지붕 → 6줄 반시계 TST!',
+    tsdCx: 4,
+    spinDir: 'ccw',
+    steps: [
+      {
+        piece: 'J',
+        rotations: [0],
+        minCol: 1,
+        rotTitle: '[1/9] J를 기본(└──) 모양으로!',
+        dropTitle: '[1/9] 왼쪽 1칸 띄우고 J 바닥 배치!',
+        cells: [
+          { x: 1, y: 18 },
+          { x: 1, y: 19 },
+          { x: 2, y: 19 },
+          { x: 3, y: 19 },
+        ],
+      },
+      {
+        piece: 'I',
+        rotations: [1, 3],
+        minCol: 0,
+        rotTitle: '[2/9] I를 세로로 회전!',
+        dropTitle: '[2/9] 왼쪽 벽 끝(1열)에 I 기둥!',
+        cells: [
+          { x: 0, y: 16 },
+          { x: 0, y: 17 },
+          { x: 0, y: 18 },
+          { x: 0, y: 19 },
+        ],
+      },
+      {
+        piece: 'T',
+        rotations: [2],
+        minCol: 1,
+        rotTitle: '[3/9] 1차 T를 180°(ㅜ) 회전!',
+        dropTitle: '[3/9] J 위에 T를 얹어 TST 노치 제작!',
+        cells: [
+          { x: 1, y: 17 },
+          { x: 2, y: 17 },
+          { x: 3, y: 17 },
+          { x: 2, y: 18 },
+        ],
+      },
+      {
+        piece: 'L',
+        rotations: [0],
+        minCol: 7,
+        rotTitle: '[4/9] L을 기본(──┘) 모양으로!',
+        dropTitle: '[4/9] 오른쪽 바닥에 L 배치!',
+        cells: [
+          { x: 9, y: 18 },
+          { x: 7, y: 19 },
+          { x: 8, y: 19 },
+          { x: 9, y: 19 },
+        ],
+      },
+      {
+        piece: 'O',
+        rotations: [0, 1, 2, 3],
+        minCol: 5,
+        rotTitle: '[5/9] O 이동',
+        dropTitle: '[5/9] L 바로 옆 바닥에 O 배치!',
+        cells: [
+          { x: 5, y: 18 },
+          { x: 6, y: 18 },
+          { x: 5, y: 19 },
+          { x: 6, y: 19 },
+        ],
+      },
+      {
+        piece: 'Z',
+        rotations: [1, 3],
+        minCol: 8,
+        rotTitle: '[6/9] Z를 세로로 회전!',
+        dropTitle: '[6/9] 오른쪽 벽 L 위에 Z 세우기!',
+        cells: [
+          { x: 9, y: 16 },
+          { x: 8, y: 17 },
+          { x: 9, y: 17 },
+          { x: 8, y: 18 },
+        ],
+      },
+      {
+        piece: 'S',
+        rotations: [1, 3],
+        minCol: 6,
+        rotTitle: '[7/9] S를 세로로 회전!',
+        dropTitle: '[7/9] 중앙 빈칸에 S 세우기!',
+        cells: [
+          { x: 6, y: 16 },
+          { x: 6, y: 17 },
+          { x: 7, y: 17 },
+          { x: 7, y: 18 },
+        ],
+      },
+      {
+        piece: 'L',
+        rotations: [3],
+        minCol: 4,
+        rotTitle: '[8/9] L을 세로(┐)로 반시계 회전!',
+        dropTitle: '[8/9] L로 오른쪽 TST 지붕 완성!',
+        preferCCW: true,
+        cells: [
+          { x: 4, y: 15 },
+          { x: 5, y: 15 },
+          { x: 5, y: 16 },
+          { x: 5, y: 17 },
+        ],
+      },
+    ],
+  },
+  // 6A. Empty-Board TST Tower: Z-Overhang (9 pieces -> CW TST +6 Attack at cx=5)
+  {
+    key: 'tst-ztower-cw',
+    archetype: 'tst-ztower',
+    goalType: 'tst',
+    badge: '빌드 · TST Z타워 ↻',
+    title: 'TST Z-지붕 풀 빌드 (우측 ↻)',
+    subtitle: '빈 보드 9수 빌드! L 받침 위 세로 Z 지붕 → 6줄 TST!',
+    tsdCx: 5,
+    spinDir: 'cw',
+    steps: [
+      {
+        piece: 'L',
+        rotations: [0],
+        minCol: 6,
+        rotTitle: '[1/9] L을 기본(──┘) 모양으로!',
+        dropTitle: '[1/9] 오른쪽 바닥(7열)에 L 배치!',
+        cells: [
+          { x: 8, y: 18 },
+          { x: 6, y: 19 },
+          { x: 7, y: 19 },
+          { x: 8, y: 19 },
+        ],
+      },
+      {
+        piece: 'I',
+        rotations: [1, 3],
+        minCol: 9,
+        rotTitle: '[2/9] I를 세로로 회전!',
+        dropTitle: '[2/9] 오른쪽 벽 끝(10열)에 I 기둥!',
+        cells: [
+          { x: 9, y: 16 },
+          { x: 9, y: 17 },
+          { x: 9, y: 18 },
+          { x: 9, y: 19 },
+        ],
+      },
+      {
+        piece: 'T',
+        rotations: [2],
+        minCol: 6,
+        rotTitle: '[3/9] 1차 T를 180°(ㅜ) 회전!',
+        dropTitle: '[3/9] L 위에 T를 얹어 TST 노치 제작!',
+        cells: [
+          { x: 6, y: 17 },
+          { x: 7, y: 17 },
+          { x: 8, y: 17 },
+          { x: 7, y: 18 },
+        ],
+      },
+      {
+        piece: 'J',
+        rotations: [0],
+        minCol: 0,
+        rotTitle: '[4/9] J를 기본(└──) 모양으로!',
+        dropTitle: '[4/9] 왼쪽 바닥(1열)에 J 배치!',
+        cells: [
+          { x: 0, y: 18 },
+          { x: 0, y: 19 },
+          { x: 1, y: 19 },
+          { x: 2, y: 19 },
+        ],
+      },
+      {
+        piece: 'O',
+        rotations: [0, 1, 2, 3],
+        minCol: 3,
+        rotTitle: '[5/9] O 이동',
+        dropTitle: '[5/9] J 바로 옆 바닥에 O 배치!',
+        cells: [
+          { x: 3, y: 18 },
+          { x: 4, y: 18 },
+          { x: 3, y: 19 },
+          { x: 4, y: 19 },
+        ],
+      },
+      {
+        piece: 'S',
+        rotations: [1, 3],
+        minCol: 0,
+        rotTitle: '[6/9] S를 세로로 회전!',
+        dropTitle: '[6/9] 왼쪽 벽 J 위에 S 세우기!',
+        cells: [
+          { x: 0, y: 16 },
+          { x: 0, y: 17 },
+          { x: 1, y: 17 },
+          { x: 1, y: 18 },
+        ],
+      },
+      {
+        piece: 'L',
+        rotations: [2],
+        minCol: 2,
+        rotTitle: '[7/9] L을 180°(┌──) 회전!',
+        dropTitle: '[7/9] O 위에 평평하게 L 덮기!',
+        cells: [
+          { x: 2, y: 17 },
+          { x: 3, y: 17 },
+          { x: 4, y: 17 },
+          { x: 2, y: 18 },
+        ],
+      },
+      {
+        piece: 'Z',
+        rotations: [1, 3],
+        minCol: 4,
+        rotTitle: '[8/9] Z를 세로로 회전!',
+        dropTitle: '[8/9] L 끝에 세로 Z 걸쳐 TST 지붕!',
+        cells: [
+          { x: 5, y: 14 },
+          { x: 4, y: 15 },
+          { x: 5, y: 15 },
+          { x: 4, y: 16 },
+        ],
+      },
+    ],
+  },
+  // 6B. Empty-Board TST Tower Mirror: S-Overhang (9 pieces -> CCW TST +6 Attack at cx=4)
+  {
+    key: 'tst-stower-ccw',
+    archetype: 'tst-ztower',
+    goalType: 'tst',
+    badge: '빌드 · TST S타워 ↺',
+    title: 'TST S-지붕 풀 빌드 (좌측 ↺)',
+    subtitle: '빈 보드 9수 빌드! J 받침 위 세로 S 지붕 → 6줄 반시계 TST!',
+    tsdCx: 4,
+    spinDir: 'ccw',
+    steps: [
+      {
+        piece: 'J',
+        rotations: [0],
+        minCol: 1,
+        rotTitle: '[1/9] J를 기본(└──) 모양으로!',
+        dropTitle: '[1/9] 왼쪽 1칸 띄우고 J 바닥 배치!',
+        cells: [
+          { x: 1, y: 18 },
+          { x: 1, y: 19 },
+          { x: 2, y: 19 },
+          { x: 3, y: 19 },
+        ],
+      },
+      {
+        piece: 'I',
+        rotations: [1, 3],
+        minCol: 0,
+        rotTitle: '[2/9] I를 세로로 회전!',
+        dropTitle: '[2/9] 왼쪽 벽 끝(1열)에 I 기둥!',
+        cells: [
+          { x: 0, y: 16 },
+          { x: 0, y: 17 },
+          { x: 0, y: 18 },
+          { x: 0, y: 19 },
+        ],
+      },
+      {
+        piece: 'T',
+        rotations: [2],
+        minCol: 1,
+        rotTitle: '[3/9] 1차 T를 180°(ㅜ) 회전!',
+        dropTitle: '[3/9] J 위에 T를 얹어 TST 노치 제작!',
+        cells: [
+          { x: 1, y: 17 },
+          { x: 2, y: 17 },
+          { x: 3, y: 17 },
+          { x: 2, y: 18 },
+        ],
+      },
+      {
+        piece: 'L',
+        rotations: [0],
+        minCol: 7,
+        rotTitle: '[4/9] L을 기본(──┘) 모양으로!',
+        dropTitle: '[4/9] 오른쪽 바닥에 L 배치!',
+        cells: [
+          { x: 9, y: 18 },
+          { x: 7, y: 19 },
+          { x: 8, y: 19 },
+          { x: 9, y: 19 },
+        ],
+      },
+      {
+        piece: 'O',
+        rotations: [0, 1, 2, 3],
+        minCol: 5,
+        rotTitle: '[5/9] O 이동',
+        dropTitle: '[5/9] L 바로 옆 바닥에 O 배치!',
+        cells: [
+          { x: 5, y: 18 },
+          { x: 6, y: 18 },
+          { x: 5, y: 19 },
+          { x: 6, y: 19 },
+        ],
+      },
+      {
+        piece: 'Z',
+        rotations: [1, 3],
+        minCol: 8,
+        rotTitle: '[6/9] Z를 세로로 회전!',
+        dropTitle: '[6/9] 오른쪽 벽 L 위에 Z 세우기!',
+        cells: [
+          { x: 9, y: 16 },
+          { x: 8, y: 17 },
+          { x: 9, y: 17 },
+          { x: 8, y: 18 },
+        ],
+      },
+      {
+        piece: 'J',
+        rotations: [2],
+        minCol: 5,
+        rotTitle: '[7/9] J를 180°(──┐) 회전!',
+        dropTitle: '[7/9] O 위에 평평하게 J 덮기!',
+        cells: [
+          { x: 5, y: 17 },
+          { x: 6, y: 17 },
+          { x: 7, y: 17 },
+          { x: 7, y: 18 },
+        ],
+      },
+      {
+        piece: 'S',
+        rotations: [1, 3],
+        minCol: 4,
+        rotTitle: '[8/9] S를 세로로 회전!',
+        dropTitle: '[8/9] J 끝에 세로 S 걸쳐 TST 지붕!',
+        cells: [
+          { x: 4, y: 14 },
+          { x: 4, y: 15 },
+          { x: 5, y: 15 },
+          { x: 5, y: 16 },
+        ],
+      },
+    ],
+  },
+  // 7A. Empty-Board TST Flat-I Start (9 pieces -> CW TST +6 Attack at cx=5)
+  {
+    key: 'tst-flati-cw',
+    archetype: 'tst-flati',
+    goalType: 'tst',
+    badge: '빌드 · TST 플랫I ↻',
+    title: 'TST 플랫-I 풀 빌드 (우측 ↻)',
+    subtitle: 'I가 먼저 나올 때! 가로 I 바닥 + J·T 홈 → J 지붕 6줄 TST!',
+    tsdCx: 5,
+    spinDir: 'cw',
+    steps: [
+      {
+        piece: 'I',
+        rotations: [0, 2],
+        minCol: 6,
+        rotTitle: '[1/9] I를 가로로!',
+        dropTitle: '[1/9] 오른쪽 바닥(7~10열)에 I 깔기!',
+        cells: [
+          { x: 6, y: 19 },
+          { x: 7, y: 19 },
+          { x: 8, y: 19 },
+          { x: 9, y: 19 },
+        ],
+      },
+      {
+        piece: 'J',
+        rotations: [3],
+        minCol: 8,
+        rotTitle: '[2/9] J를 세로(┘)로 반시계 회전!',
+        dropTitle: '[2/9] 오른쪽 벽 끝 I 위에 J 세우기!',
+        preferCCW: true,
+        cells: [
+          { x: 9, y: 16 },
+          { x: 9, y: 17 },
+          { x: 8, y: 18 },
+          { x: 9, y: 18 },
+        ],
+      },
+      {
+        piece: 'T',
+        rotations: [2],
+        minCol: 6,
+        rotTitle: '[3/9] 1차 T를 180°(ㅜ) 회전!',
+        dropTitle: '[3/9] J 옆 I 위에 T를 얹어 TST 노치!',
+        cells: [
+          { x: 6, y: 17 },
+          { x: 7, y: 17 },
+          { x: 8, y: 17 },
+          { x: 7, y: 18 },
+        ],
+      },
+      {
+        piece: 'J',
+        rotations: [0],
+        minCol: 0,
+        rotTitle: '[4/9] J를 기본(└──) 모양으로!',
+        dropTitle: '[4/9] 왼쪽 바닥(1열)에 J 배치!',
+        cells: [
+          { x: 0, y: 18 },
+          { x: 0, y: 19 },
+          { x: 1, y: 19 },
+          { x: 2, y: 19 },
+        ],
+      },
+      {
+        piece: 'O',
+        rotations: [0, 1, 2, 3],
+        minCol: 3,
+        rotTitle: '[5/9] O 이동',
+        dropTitle: '[5/9] J 바로 옆 바닥에 O 배치!',
+        cells: [
+          { x: 3, y: 18 },
+          { x: 4, y: 18 },
+          { x: 3, y: 19 },
+          { x: 4, y: 19 },
+        ],
+      },
+      {
+        piece: 'S',
+        rotations: [1, 3],
+        minCol: 0,
+        rotTitle: '[6/9] S를 세로로 회전!',
+        dropTitle: '[6/9] 왼쪽 벽 J 위에 S 세우기!',
+        cells: [
+          { x: 0, y: 16 },
+          { x: 0, y: 17 },
+          { x: 1, y: 17 },
+          { x: 1, y: 18 },
+        ],
+      },
+      {
+        piece: 'Z',
+        rotations: [1, 3],
+        minCol: 2,
+        rotTitle: '[7/9] Z를 세로로 회전!',
+        dropTitle: '[7/9] 중앙 빈칸에 Z 세우기!',
+        cells: [
+          { x: 3, y: 16 },
+          { x: 2, y: 17 },
+          { x: 3, y: 17 },
+          { x: 2, y: 18 },
+        ],
+      },
+      {
+        piece: 'J',
+        rotations: [1],
+        minCol: 4,
+        rotTitle: '[8/9] J를 세로(┌)로 시계 회전!',
+        dropTitle: '[8/9] J로 TST 지붕 완성!',
+        cells: [
+          { x: 4, y: 15 },
+          { x: 5, y: 15 },
+          { x: 4, y: 16 },
+          { x: 4, y: 17 },
+        ],
+      },
+    ],
+  },
+  // 7B. Empty-Board TST Flat-I Mirror (9 pieces -> CCW TST +6 Attack at cx=4)
+  {
+    key: 'tst-flati-ccw',
+    archetype: 'tst-flati',
+    goalType: 'tst',
+    badge: '빌드 · TST 플랫I ↺',
+    title: 'TST 플랫-I 풀 빌드 (좌측 ↺)',
+    subtitle: 'I가 먼저 나올 때! 가로 I 바닥 + L·T 홈 → L 지붕 6줄 반시계 TST!',
+    tsdCx: 4,
+    spinDir: 'ccw',
+    steps: [
+      {
+        piece: 'I',
+        rotations: [0, 2],
+        minCol: 0,
+        rotTitle: '[1/9] I를 가로로!',
+        dropTitle: '[1/9] 왼쪽 바닥(1~4열)에 I 깔기!',
+        cells: [
+          { x: 0, y: 19 },
+          { x: 1, y: 19 },
+          { x: 2, y: 19 },
+          { x: 3, y: 19 },
+        ],
+      },
+      {
+        piece: 'L',
+        rotations: [1],
+        minCol: 0,
+        rotTitle: '[2/9] L을 세로(└)로 시계 회전!',
+        dropTitle: '[2/9] 왼쪽 벽 끝 I 위에 L 세우기!',
+        cells: [
+          { x: 0, y: 16 },
+          { x: 0, y: 17 },
+          { x: 0, y: 18 },
+          { x: 1, y: 18 },
+        ],
+      },
+      {
+        piece: 'T',
+        rotations: [2],
+        minCol: 1,
+        rotTitle: '[3/9] 1차 T를 180°(ㅜ) 회전!',
+        dropTitle: '[3/9] L 옆 I 위에 T를 얹어 TST 노치!',
+        cells: [
+          { x: 1, y: 17 },
+          { x: 2, y: 17 },
+          { x: 3, y: 17 },
+          { x: 2, y: 18 },
+        ],
+      },
+      {
+        piece: 'L',
+        rotations: [0],
+        minCol: 7,
+        rotTitle: '[4/9] L을 기본(──┘) 모양으로!',
+        dropTitle: '[4/9] 오른쪽 바닥에 L 배치!',
+        cells: [
+          { x: 9, y: 18 },
+          { x: 7, y: 19 },
+          { x: 8, y: 19 },
+          { x: 9, y: 19 },
+        ],
+      },
+      {
+        piece: 'O',
+        rotations: [0, 1, 2, 3],
+        minCol: 5,
+        rotTitle: '[5/9] O 이동',
+        dropTitle: '[5/9] L 바로 옆 바닥에 O 배치!',
+        cells: [
+          { x: 5, y: 18 },
+          { x: 6, y: 18 },
+          { x: 5, y: 19 },
+          { x: 6, y: 19 },
+        ],
+      },
+      {
+        piece: 'Z',
+        rotations: [1, 3],
+        minCol: 8,
+        rotTitle: '[6/9] Z를 세로로 회전!',
+        dropTitle: '[6/9] 오른쪽 벽 L 위에 Z 세우기!',
+        cells: [
+          { x: 9, y: 16 },
+          { x: 8, y: 17 },
+          { x: 9, y: 17 },
+          { x: 8, y: 18 },
+        ],
+      },
+      {
+        piece: 'S',
+        rotations: [1, 3],
+        minCol: 6,
+        rotTitle: '[7/9] S를 세로로 회전!',
+        dropTitle: '[7/9] 중앙 빈칸에 S 세우기!',
+        cells: [
+          { x: 6, y: 16 },
+          { x: 6, y: 17 },
+          { x: 7, y: 17 },
+          { x: 7, y: 18 },
+        ],
+      },
+      {
+        piece: 'L',
+        rotations: [3],
+        minCol: 4,
+        rotTitle: '[8/9] L을 세로(┐)로 반시계 회전!',
+        dropTitle: '[8/9] L로 오른쪽 TST 지붕 완성!',
+        preferCCW: true,
+        cells: [
+          { x: 4, y: 15 },
+          { x: 5, y: 15 },
+          { x: 5, y: 16 },
+          { x: 5, y: 17 },
+        ],
+      },
+    ],
+  },
 ];
 
-// Multi-difficulty Rush scenario generator (beginner / intermediate / advanced)
+// Multi-difficulty Rush scenario generator with deck-style non-repeating selection per run!
 export function generateRushWaveScenario(
   stageIndex: number,
   lastCategory?: DrillCategory,
   difficulty: TSpinRushDifficulty = 'beginner',
-  lastVariantKey?: string
+  lastVariantKey?: string,
+  usedCategories?: ReadonlySet<DrillCategory>,
+  usedVariantKeys?: ReadonlySet<string>
 ): DrillScenario {
   if (difficulty === 'advanced') {
-    const pool = lastVariantKey
-      ? FULL_BUILD_OPENINGS.filter((o) => o.key !== lastVariantKey)
-      : FULL_BUILD_OPENINGS;
-    const picked = pickRandom(pool);
+    // Advanced (5 builds): stages 0..2 = 3 distinct Empty-Board TSD builds, stages 3..4 = 2 distinct Empty-Board TST builds!
+    const wantType: 'tsd' | 'tst' = stageIndex >= 3 ? 'tst' : 'tsd';
+    const typedPool = FULL_BUILD_OPENINGS.filter((o) => o.goalType === wantType);
+    const usedArchetypes = new Set<string>();
+    if (usedVariantKeys) {
+      for (const k of usedVariantKeys) {
+        const match = FULL_BUILD_OPENINGS.find((o) => o.key === k);
+        if (match) usedArchetypes.add(match.archetype);
+      }
+    }
+    // Priority 1: unseen archetype + unseen key; Priority 2: unseen key; Priority 3: not same as last
+    let pool = typedPool.filter(
+      (o) => !usedArchetypes.has(o.archetype) && !(usedVariantKeys?.has(o.key) ?? false)
+    );
+    if (pool.length === 0 && usedVariantKeys) {
+      pool = typedPool.filter((o) => !usedVariantKeys.has(o.key));
+    }
+    if (pool.length === 0 && lastVariantKey) {
+      pool = typedPool.filter((o) => o.key !== lastVariantKey);
+    }
+    const picked = pickRandom(pool.length > 0 ? pool : typedPool);
     return createDrillScenarioBySpec('full-build', { buildKey: picked.key });
   }
 
-  // Intermediate: exclusively 3~4 piece advanced patterns (DT Cannon, STSD Build, Clear+Roof+TSD, 3-piece TKI-3, 4-piece Half Build)
+  // Intermediate (10 stages): 10 distinct 3~4-piece advanced patterns — ZERO category repeats in a 10-stage run!
   if (difficulty === 'intermediate') {
     const midPool: DrillCategory[] = [
       'dt-cannon',
@@ -2143,12 +2900,20 @@ export function generateRushWaveScenario(
       'double-clear-tsd',
       'opening-tsd',
       'mid-4piece-build',
+      'hold-b2b-tsd',
+      'triple-setup-tst',
+      'mid-4piece-oroof',
+      'mid-4piece-mko',
+      'skim-tst',
     ];
-    const pool = lastCategory ? midPool.filter((c) => c !== lastCategory) : midPool;
+    let pool = usedCategories ? midPool.filter((c) => !usedCategories.has(c)) : midPool;
+    if (pool.length === 0) {
+      pool = lastCategory ? midPool.filter((c) => c !== lastCategory) : midPool;
+    }
     return createDrillScenarioBySpec(pickRandom(pool));
   }
 
-  // Beginner: full 1~2 piece progression (old beginner + old intermediate combined!)
+  // Beginner (10 stages): full 1~2 piece progression (13 total categories -> zero repeats per run!)
   const wave1: DrillCategory[] = ['tsd-cw', 'tsd-ccw', 'hold-tsd', 'tspin-single', 'tspin-mini'];
   const wave2: DrillCategory[] = [
     'setup-sz',
@@ -2160,10 +2925,13 @@ export function generateRushWaveScenario(
   const wave3: DrillCategory[] = ['tst', 'setup-tst', 'b2b-chain'];
 
   const categories = stageIndex < 3 ? wave1 : stageIndex < 7 ? wave2 : wave3;
-  const pool =
-    lastCategory && categories.length > 1
-      ? categories.filter((c) => c !== lastCategory)
-      : categories;
+  let pool = usedCategories ? categories.filter((c) => !usedCategories.has(c)) : categories;
+  if (pool.length === 0) {
+    pool =
+      lastCategory && categories.length > 1
+        ? categories.filter((c) => c !== lastCategory)
+        : categories;
+  }
   return createDrillScenarioBySpec(pickRandom(pool));
 }
 
@@ -3880,12 +4648,759 @@ export function createDrillScenarioBySpec(
     };
   }
 
-  // 15. Empty-Board 7-Bag Full Opening Build -> T-Spin Double (Pro Build Rush!)
+  // 20. 3-Piece + Hold: Swap T for Z/S Roof -> Double B2B TSD Chain (9 Attack!)
+  if (category === 'hold-b2b-tsd') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    if (!mirror) {
+      return {
+        uid,
+        category,
+        variantKey: 'hold-b2b-tsd-cw',
+        badge: '3수 · 홀드 B2B ↻',
+        title: '홀드로 지붕 먼저 → 2단 B2B TSD',
+        subtitle: 'T가 먼저 나왔을 때! Hold로 Z를 꺼내 지붕 → 2연속 B2B TSD!',
+        goalLabel: 'HOLD + B2B × 2',
+        buildGrid: () =>
+          makeGrid([
+            makeRealisticRow([2, 3, 4, 5, 6], seed + 1),
+            makeRealisticRow([3, 4, 5], seed + 2),
+            makeRealisticRow([4], seed + 3),
+            makeRealisticRow([5, 6, 7], seed + 4),
+            makeRealisticRow([6], seed + 5),
+          ]),
+        queue: ['T', 'T', 'T', 'I', 'O', 'L'],
+        holdPiece: 'Z',
+        getTargetCells: (engine) => {
+          if (engine.currentPiece?.type === 'Z') {
+            return [
+              { x: 1, y: 14 },
+              { x: 2, y: 14 },
+              { x: 2, y: 15 },
+              { x: 3, y: 15 },
+            ];
+          }
+          if (engine.piecesPlaced === 0) {
+            return [
+              { x: 1, y: 14 },
+              { x: 2, y: 14 },
+              { x: 2, y: 15 },
+              { x: 3, y: 15 },
+            ];
+          }
+          return engine.tSpins === 0 ? getTsdTargetCells(4, 17) : getTsdTargetCells(6, 19);
+        },
+        getLivePrompt: (engine) => {
+          const p = engine.currentPiece;
+          if (engine.piecesPlaced === 0 && engine.holdPiece === 'Z') {
+            return {
+              action: 'hold',
+              symbol: '⇄',
+              title: '[1/4] Hold로 Z 지붕 먼저 꺼내기!',
+              pcCue: 'Shift / C 키',
+              mobileCue: '상단 HOLD 버튼 터치',
+              accent: 'gold',
+              highlightHold: true,
+            };
+          }
+          if (p?.type === 'Z') {
+            return guideSetupPlacement(
+              p,
+              [0, 2],
+              1,
+              '[2/4] Z를 가로로 맞추기!',
+              '[2/4] Z로 1차 지붕 먼저 덮기!'
+            );
+          }
+          return engine.tSpins === 0
+            ? guideTSpinDouble(engine, 4, 17, 'cw', '3/4 ↻')
+            : guideTSpinDouble(engine, 6, 19, 'ccw', '4/4 ↺ B2B');
+        },
+        checkComplete: (engine, lastClear) =>
+          Boolean(lastClear && lastClear.isTSpin && lastClear.isB2B && engine.tSpins >= 2),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced === 2 && engine.tSpins === 0) ||
+          (engine.piecesPlaced >= 3 &&
+            !(lastClear && lastClear.isTSpin && lastClear.isB2B && engine.tSpins >= 2)),
+      };
+    }
+
+    return {
+      uid,
+      category,
+      variantKey: 'hold-b2b-tsd-ccw',
+      badge: '3수 · 홀드 B2B ↺',
+      title: '홀드로 지붕 먼저 → 2단 B2B TSD',
+      subtitle: 'T가 먼저 나왔을 때! Hold로 S를 꺼내 지붕 → 2연속 B2B TSD!',
+      goalLabel: 'HOLD + B2B × 2',
+      buildGrid: () =>
+        makeGrid([
+          makeRealisticRow([3, 4, 5, 6, 7], seed + 1),
+          makeRealisticRow([4, 5, 6], seed + 2),
+          makeRealisticRow([5], seed + 3),
+          makeRealisticRow([2, 3, 4], seed + 4),
+          makeRealisticRow([3], seed + 5),
+        ]),
+      queue: ['T', 'T', 'T', 'I', 'O', 'J'],
+      holdPiece: 'S',
+      getTargetCells: (engine) => {
+        if (engine.currentPiece?.type === 'S' || engine.piecesPlaced === 0) {
+          return [
+            { x: 7, y: 14 },
+            { x: 8, y: 14 },
+            { x: 6, y: 15 },
+            { x: 7, y: 15 },
+          ];
+        }
+        return engine.tSpins === 0 ? getTsdTargetCells(5, 17) : getTsdTargetCells(3, 19);
+      },
+      getLivePrompt: (engine) => {
+        const p = engine.currentPiece;
+        if (engine.piecesPlaced === 0 && engine.holdPiece === 'S') {
+          return {
+            action: 'hold',
+            symbol: '⇄',
+            title: '[1/4] Hold로 S 지붕 먼저 꺼내기!',
+            pcCue: 'Shift / C 키',
+            mobileCue: '상단 HOLD 버튼 터치',
+            accent: 'gold',
+            highlightHold: true,
+          };
+        }
+        if (p?.type === 'S') {
+          return guideSetupPlacement(
+            p,
+            [0, 2],
+            6,
+            '[2/4] S를 가로로 맞추기!',
+            '[2/4] S로 1차 지붕 먼저 덮기!'
+          );
+        }
+        return engine.tSpins === 0
+          ? guideTSpinDouble(engine, 5, 17, 'ccw', '3/4 ↺')
+          : guideTSpinDouble(engine, 3, 19, 'cw', '4/4 ↻ B2B');
+      },
+      checkComplete: (engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.isB2B && engine.tSpins >= 2),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced === 2 && engine.tSpins === 0) ||
+        (engine.piecesPlaced >= 3 &&
+          !(lastClear && lastClear.isTSpin && lastClear.isB2B && engine.tSpins >= 2)),
+    };
+  }
+
+  // 21. 3-Piece TST Pillar + Overhang Build (O + S/Z -> TST 6-Line Attack!)
+  if (category === 'triple-setup-tst') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    if (!mirror) {
+      return {
+        uid,
+        category,
+        variantKey: 'triple-setup-tst-cw',
+        badge: '3수 · TST 빌드 ↻',
+        title: 'O 기둥 + S 지붕 → 6줄 TST (↻)',
+        subtitle: 'O로 벽을 채우고 S 오버행을 얹어 3수 만에 6줄 TST 폭딜!',
+        goalLabel: 'O + S → TST (6 ATK)',
+        buildGrid: () =>
+          makeGrid([
+            makeRealisticRow([3, 4, 5], seed + 1),
+            makeRealisticRow([3, 4, 5, 6], seed + 2),
+            makeRealisticRow([5], seed + 3),
+          ]),
+        queue: ['O', 'S', 'T', 'I', 'L', 'J'],
+        getTargetCells: (engine) => {
+          if (engine.currentPiece?.type === 'O') {
+            return [
+              { x: 3, y: 17 },
+              { x: 4, y: 17 },
+              { x: 3, y: 18 },
+              { x: 4, y: 18 },
+            ];
+          }
+          if (engine.currentPiece?.type === 'S') {
+            return [
+              { x: 4, y: 15 },
+              { x: 5, y: 15 },
+              { x: 3, y: 16 },
+              { x: 4, y: 16 },
+            ];
+          }
+          return getTstTargetCells(5, 'cw');
+        },
+        getLivePrompt: (engine) => {
+          const p = engine.currentPiece;
+          if (p?.type === 'O') {
+            return guideSetupPlacement(
+              p,
+              [0, 1, 2, 3],
+              3,
+              '[1/3] O 이동',
+              '[1/3] 빈 벽에 O 채워 기둥 세우기!'
+            );
+          }
+          if (p?.type === 'S') {
+            return guideSetupPlacement(
+              p,
+              [0, 2],
+              3,
+              '[2/3] S를 가로로 맞추기!',
+              '[2/3] O 위에 S 올려 TST 지붕 완성!'
+            );
+          }
+          return guideTSpinTriple(engine, 5, 'cw');
+        },
+        checkComplete: (_engine, lastClear) =>
+          Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 3),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced >= 3 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 3)),
+      };
+    }
+
+    return {
+      uid,
+      category,
+      variantKey: 'triple-setup-tst-ccw',
+      badge: '3수 · TST 빌드 ↺',
+      title: 'O 기둥 + Z 지붕 → 6줄 TST (↺)',
+      subtitle: 'O로 벽을 채우고 Z 오버행을 얹어 3수 만에 6줄 반시계 TST!',
+      goalLabel: 'O + Z → TST (6 ATK)',
+      buildGrid: () =>
+        makeGrid([
+          makeRealisticRow([4, 5, 6], seed + 1),
+          makeRealisticRow([3, 4, 5, 6], seed + 2),
+          makeRealisticRow([4], seed + 3),
+        ]),
+      queue: ['O', 'Z', 'T', 'I', 'L', 'J'],
+      getTargetCells: (engine) => {
+        if (engine.currentPiece?.type === 'O') {
+          return [
+            { x: 5, y: 17 },
+            { x: 6, y: 17 },
+            { x: 5, y: 18 },
+            { x: 6, y: 18 },
+          ];
+        }
+        if (engine.currentPiece?.type === 'Z') {
+          return [
+            { x: 4, y: 15 },
+            { x: 5, y: 15 },
+            { x: 5, y: 16 },
+            { x: 6, y: 16 },
+          ];
+        }
+        return getTstTargetCells(4, 'ccw');
+      },
+      getLivePrompt: (engine) => {
+        const p = engine.currentPiece;
+        if (p?.type === 'O') {
+          return guideSetupPlacement(
+            p,
+            [0, 1, 2, 3],
+            5,
+            '[1/3] O 이동',
+            '[1/3] 빈 벽에 O 채워 기둥 세우기!'
+          );
+        }
+        if (p?.type === 'Z') {
+          return guideSetupPlacement(
+            p,
+            [0, 2],
+            4,
+            '[2/3] Z를 가로로 맞추기!',
+            '[2/3] O 위에 Z 올려 TST 지붕 완성!'
+          );
+        }
+        return guideTSpinTriple(engine, 4, 'ccw');
+      },
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 3),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 3 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 3)),
+    };
+  }
+
+  // 22. 4-Piece Half-Board O-Roof Build -> TSD! (I -> J/L -> O Roof -> T)
+  if (category === 'mid-4piece-oroof') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    if (!mirror) {
+      return {
+        uid,
+        category,
+        variantKey: 'mid-4piece-oroof-cw',
+        badge: '4수 · O지붕 하프 ↻',
+        title: '4수 O-지붕 하프 빌드 (↻)',
+        subtitle: '빈 왼쪽 절반을 I→J→O(지붕) 3수로 쌓고 시계 TSD 완성!',
+        goalLabel: '4-STEP O-ROOF TSD',
+        buildGrid: () =>
+          makeGrid([
+            '.........Z',
+            '........ZZ',
+            '......SSZL',
+            '.....SSLLL',
+          ]),
+        queue: ['I', 'J', 'O', 'T', 'S', 'Z'],
+        getTargetCells: (engine) => {
+          if (engine.currentPiece?.type === 'I') {
+            return [
+              { x: 0, y: 19 },
+              { x: 1, y: 19 },
+              { x: 2, y: 19 },
+              { x: 3, y: 19 },
+            ];
+          }
+          if (engine.currentPiece?.type === 'J') {
+            return [
+              { x: 0, y: 17 },
+              { x: 0, y: 18 },
+              { x: 1, y: 18 },
+              { x: 2, y: 18 },
+            ];
+          }
+          if (engine.currentPiece?.type === 'O') {
+            return [
+              { x: 2, y: 16 },
+              { x: 3, y: 16 },
+              { x: 2, y: 17 },
+              { x: 3, y: 17 },
+            ];
+          }
+          return getTsdTargetCells(4, 19);
+        },
+        getLivePrompt: (engine) => {
+          const p = engine.currentPiece;
+          if (p?.type === 'I') {
+            return guideSetupPlacement(
+              p,
+              [0, 2],
+              0,
+              '[1/4] I를 가로로!',
+              '[1/4] 왼쪽 바닥에 I 깔기!'
+            );
+          }
+          if (p?.type === 'J') {
+            return guideSetupPlacement(
+              p,
+              [0],
+              0,
+              '[2/4] J를 기본 모양으로!',
+              '[2/4] I 위 왼쪽에 J 올리기!'
+            );
+          }
+          if (p?.type === 'O') {
+            return guideSetupPlacement(
+              p,
+              [0, 1, 2, 3],
+              2,
+              '[3/4] O 이동',
+              '[3/4] J 끝에 O 걸쳐 지붕 완성!'
+            );
+          }
+          return guideTSpinDouble(engine, 4, 19, 'cw', '4/4 TSD');
+        },
+        checkComplete: (_engine, lastClear) =>
+          Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced >= 4 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+      };
+    }
+
+    return {
+      uid,
+      category,
+      variantKey: 'mid-4piece-oroof-ccw',
+      badge: '4수 · O지붕 하프 ↺',
+      title: '4수 O-지붕 하프 빌드 (↺)',
+      subtitle: '빈 오른쪽 절반을 I→L→O(지붕) 3수로 쌓고 반시계 TSD 완성!',
+      goalLabel: '4-STEP O-ROOF TSD',
+      buildGrid: () =>
+        makeGrid([
+          'S.........',
+          'SS........',
+          'JSZZ......',
+          'JJJZZ.....',
+        ]),
+      queue: ['I', 'L', 'O', 'T', 'Z', 'S'],
+      getTargetCells: (engine) => {
+        if (engine.currentPiece?.type === 'I') {
+          return [
+            { x: 6, y: 19 },
+            { x: 7, y: 19 },
+            { x: 8, y: 19 },
+            { x: 9, y: 19 },
+          ];
+        }
+        if (engine.currentPiece?.type === 'L') {
+          return [
+            { x: 9, y: 17 },
+            { x: 7, y: 18 },
+            { x: 8, y: 18 },
+            { x: 9, y: 18 },
+          ];
+        }
+        if (engine.currentPiece?.type === 'O') {
+          return [
+            { x: 6, y: 16 },
+            { x: 7, y: 16 },
+            { x: 6, y: 17 },
+            { x: 7, y: 17 },
+          ];
+        }
+        return getTsdTargetCells(5, 19);
+      },
+      getLivePrompt: (engine) => {
+        const p = engine.currentPiece;
+        if (p?.type === 'I') {
+          return guideSetupPlacement(
+            p,
+            [0, 2],
+            6,
+            '[1/4] I를 가로로!',
+            '[1/4] 오른쪽 바닥에 I 깔기!'
+          );
+        }
+        if (p?.type === 'L') {
+          return guideSetupPlacement(
+            p,
+            [0],
+            7,
+            '[2/4] L을 기본 모양으로!',
+            '[2/4] I 위 오른쪽에 L 올리기!'
+          );
+        }
+        if (p?.type === 'O') {
+          return guideSetupPlacement(
+            p,
+            [0, 1, 2, 3],
+            6,
+            '[3/4] O 이동',
+            '[3/4] L 끝에 O 걸쳐 오른쪽 지붕!'
+          );
+        }
+        return guideTSpinDouble(engine, 5, 19, 'ccw', '4/4 TSD');
+      },
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 4 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+    };
+  }
+
+  // 23. 4-Piece Half-Board MKO Build -> TSD! (I -> Z/S -> S/Z -> T)
+  if (category === 'mid-4piece-mko') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    if (!mirror) {
+      return {
+        uid,
+        category,
+        variantKey: 'mid-4piece-mko-ccw',
+        badge: '4수 · MKO 하프 ↺',
+        title: '4수 MKO 하프 빌드 (좌홈 ↺)',
+        subtitle: '빈 중앙을 I→Z(지붕)→S 3수로 채우고 반시계 TSD 완성!',
+        goalLabel: '4-STEP MKO TSD',
+        buildGrid: () =>
+          makeGrid([
+            'LL........',
+            '.L........',
+            'JL......OO',
+            'JJJ.....OO',
+          ]),
+        queue: ['I', 'Z', 'S', 'T', 'O', 'J'],
+        getTargetCells: (engine) => {
+          if (engine.currentPiece?.type === 'I') {
+            return [
+              { x: 4, y: 19 },
+              { x: 5, y: 19 },
+              { x: 6, y: 19 },
+              { x: 7, y: 19 },
+            ];
+          }
+          if (engine.currentPiece?.type === 'Z') {
+            return [
+              { x: 4, y: 17 },
+              { x: 5, y: 17 },
+              { x: 5, y: 18 },
+              { x: 6, y: 18 },
+            ];
+          }
+          if (engine.currentPiece?.type === 'S') {
+            return [
+              { x: 6, y: 16 },
+              { x: 6, y: 17 },
+              { x: 7, y: 17 },
+              { x: 7, y: 18 },
+            ];
+          }
+          return getTsdTargetCells(3, 19);
+        },
+        getLivePrompt: (engine) => {
+          const p = engine.currentPiece;
+          if (p?.type === 'I') {
+            return guideSetupPlacement(
+              p,
+              [0, 2],
+              4,
+              '[1/4] I를 가로로!',
+              '[1/4] 1칸 비우고 중앙 바닥에 I!'
+            );
+          }
+          if (p?.type === 'Z') {
+            return guideSetupPlacement(
+              p,
+              [0, 2],
+              4,
+              '[2/4] Z를 가로로!',
+              '[2/4] Z로 오른쪽 지붕 덮기!'
+            );
+          }
+          if (p?.type === 'S') {
+            return guideSetupPlacement(
+              p,
+              [1, 3],
+              6,
+              '[3/4] S를 세로로 회전!',
+              '[3/4] O 옆 빈칸에 S 세우기!'
+            );
+          }
+          return guideTSpinDouble(engine, 3, 19, 'ccw', '4/4 TSD');
+        },
+        checkComplete: (_engine, lastClear) =>
+          Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced >= 4 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+      };
+    }
+
+    return {
+      uid,
+      category,
+      variantKey: 'mid-4piece-mko-cw',
+      badge: '4수 · MKO 하프 ↻',
+      title: '4수 MKO 하프 빌드 (우홈 ↻)',
+      subtitle: '빈 중앙을 I→S(지붕)→Z 3수로 채우고 시계 TSD 완성!',
+      goalLabel: '4-STEP MKO TSD',
+      buildGrid: () =>
+        makeGrid([
+          '........JJ',
+          '........J.',
+          'OO......JL',
+          'OO.....LLL',
+        ]),
+      queue: ['I', 'S', 'Z', 'T', 'O', 'L'],
+      getTargetCells: (engine) => {
+        if (engine.currentPiece?.type === 'I') {
+          return [
+            { x: 2, y: 19 },
+            { x: 3, y: 19 },
+            { x: 4, y: 19 },
+            { x: 5, y: 19 },
+          ];
+        }
+        if (engine.currentPiece?.type === 'S') {
+          return [
+            { x: 4, y: 17 },
+            { x: 5, y: 17 },
+            { x: 3, y: 18 },
+            { x: 4, y: 18 },
+          ];
+        }
+        if (engine.currentPiece?.type === 'Z') {
+          return [
+            { x: 3, y: 16 },
+            { x: 2, y: 17 },
+            { x: 3, y: 17 },
+            { x: 2, y: 18 },
+          ];
+        }
+        return getTsdTargetCells(6, 19);
+      },
+      getLivePrompt: (engine) => {
+        const p = engine.currentPiece;
+        if (p?.type === 'I') {
+          return guideSetupPlacement(
+            p,
+            [0, 2],
+            2,
+            '[1/4] I를 가로로!',
+            '[1/4] 1칸 비우고 중앙 바닥에 I!'
+          );
+        }
+        if (p?.type === 'S') {
+          return guideSetupPlacement(
+            p,
+            [0, 2],
+            3,
+            '[2/4] S를 가로로!',
+            '[2/4] S로 왼쪽 지붕 덮기!'
+          );
+        }
+        if (p?.type === 'Z') {
+          return guideSetupPlacement(
+            p,
+            [1, 3],
+            2,
+            '[3/4] Z를 세로로 회전!',
+            '[3/4] O 옆 빈칸에 Z 세우기!'
+          );
+        }
+        return guideTSpinDouble(engine, 6, 19, 'cw', '4/4 TSD');
+      },
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 4 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+    };
+  }
+
+  // 24. 3-Piece Skim Blocking Row + S/Z Overhang -> 6-Line TST!
+  if (category === 'skim-tst') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    if (!mirror) {
+      return {
+        uid,
+        category,
+        variantKey: 'skim-tst-cw',
+        badge: '3수 · 스킴 TST ↻',
+        title: '방해줄 정리 → S 지붕 → 6줄 TST (↻)',
+        subtitle: 'I로 막힌 입구 1줄 정리 → S 오버행 제작 → 6줄 TST 폭딜!',
+        goalLabel: 'SKIM + ROOF + TST',
+        buildGrid: () =>
+          makeGrid([
+            makeRealisticRow([6, 7, 8, 9], seed + 1),
+            makeRealisticRow([5], seed + 2),
+            makeRealisticRow([5, 6], seed + 3),
+            makeRealisticRow([5], seed + 4),
+          ]),
+        queue: ['I', 'S', 'T', 'L', 'J', 'O'],
+        getTargetCells: (engine) => {
+          if (engine.currentPiece?.type === 'I') {
+            return [
+              { x: 6, y: 16 },
+              { x: 7, y: 16 },
+              { x: 8, y: 16 },
+              { x: 9, y: 16 },
+            ];
+          }
+          if (engine.currentPiece?.type === 'S') {
+            return [
+              { x: 4, y: 15 },
+              { x: 5, y: 15 },
+              { x: 3, y: 16 },
+              { x: 4, y: 16 },
+            ];
+          }
+          return getTstTargetCells(5, 'cw');
+        },
+        getLivePrompt: (engine) => {
+          const p = engine.currentPiece;
+          if (p?.type === 'I') {
+            return guideSetupPlacement(
+              p,
+              [0, 2],
+              6,
+              '[1/3] I를 가로로!',
+              '[1/3] I로 막힌 입구 1줄 정리!'
+            );
+          }
+          if (p?.type === 'S') {
+            return guideSetupPlacement(
+              p,
+              [0, 2],
+              3,
+              '[2/3] S를 가로로 맞추기!',
+              '[2/3] S로 왼쪽 TST 지붕 완성!'
+            );
+          }
+          return guideTSpinTriple(engine, 5, 'cw');
+        },
+        checkComplete: (_engine, lastClear) =>
+          Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 3),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced >= 3 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 3)),
+      };
+    }
+
+    return {
+      uid,
+      category,
+      variantKey: 'skim-tst-ccw',
+      badge: '3수 · 스킴 TST ↺',
+      title: '방해줄 정리 → Z 지붕 → 6줄 TST (↺)',
+      subtitle: 'I로 막힌 입구 1줄 정리 → Z 오버행 제작 → 6줄 반시계 TST!',
+      goalLabel: 'SKIM + ROOF + TST',
+      buildGrid: () =>
+        makeGrid([
+          makeRealisticRow([0, 1, 2, 3], seed + 1),
+          makeRealisticRow([4], seed + 2),
+          makeRealisticRow([3, 4], seed + 3),
+          makeRealisticRow([4], seed + 4),
+        ]),
+      queue: ['I', 'Z', 'T', 'L', 'J', 'O'],
+      getTargetCells: (engine) => {
+        if (engine.currentPiece?.type === 'I') {
+          return [
+            { x: 0, y: 16 },
+            { x: 1, y: 16 },
+            { x: 2, y: 16 },
+            { x: 3, y: 16 },
+          ];
+        }
+        if (engine.currentPiece?.type === 'Z') {
+          return [
+            { x: 4, y: 15 },
+            { x: 5, y: 15 },
+            { x: 5, y: 16 },
+            { x: 6, y: 16 },
+          ];
+        }
+        return getTstTargetCells(4, 'ccw');
+      },
+      getLivePrompt: (engine) => {
+        const p = engine.currentPiece;
+        if (p?.type === 'I') {
+          return guideSetupPlacement(
+            p,
+            [0, 2],
+            0,
+            '[1/3] I를 가로로!',
+            '[1/3] I로 막힌 입구 1줄 정리!'
+          );
+        }
+        if (p?.type === 'Z') {
+          return guideSetupPlacement(
+            p,
+            [0, 2],
+            4,
+            '[2/3] Z를 가로로 맞추기!',
+            '[2/3] Z로 오른쪽 TST 지붕 완성!'
+          );
+        }
+        return guideTSpinTriple(engine, 4, 'ccw');
+      },
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 3),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 3 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 3)),
+    };
+  }
+
+  // 15. Empty-Board Full Opening Build -> TSD (7-piece) or TST (9-piece)!
   if (category === 'full-build') {
     const spec =
       (forcedVariant?.buildKey
         ? FULL_BUILD_OPENINGS.find((o) => o.key === forcedVariant.buildKey)
         : null) ?? pickRandom(FULL_BUILD_OPENINGS);
+    const totalPieces = spec.steps.length + 1;
+    const isTst = spec.goalType === 'tst';
+    const minLines = isTst ? 3 : 2;
     const queue: PieceType[] = [...spec.steps.map((s) => s.piece), 'T'];
     return {
       uid,
@@ -3894,7 +5409,7 @@ export function createDrillScenarioBySpec(
       badge: spec.badge,
       title: spec.title,
       subtitle: spec.subtitle,
-      goalLabel: '7-BAG TSD BUILD',
+      goalLabel: isTst ? 'EMPTY-BOARD TST (+6)' : '7-BAG TSD BUILD',
       buildGrid: () => makeGrid([]),
       queue,
       getTargetCells: (engine) => {
@@ -3902,7 +5417,9 @@ export function createDrillScenarioBySpec(
         if (idx < spec.steps.length) {
           return spec.steps[idx].cells;
         }
-        return getTsdTargetCells(spec.tsdCx, 19);
+        return isTst
+          ? getTstTargetCells(spec.tsdCx, spec.spinDir)
+          : getTsdTargetCells(spec.tsdCx, 19);
       },
       getLivePrompt: (engine) => {
         const p = engine.currentPiece;
@@ -3920,13 +5437,16 @@ export function createDrillScenarioBySpec(
             );
           }
         }
-        return guideTSpinDouble(engine, spec.tsdCx, 19, spec.spinDir, '7/7 TSD');
+        return isTst
+          ? guideTSpinTriple(engine, spec.tsdCx, spec.spinDir)
+          : guideTSpinDouble(engine, spec.tsdCx, 19, spec.spinDir, `${totalPieces}/${totalPieces} TSD`);
       },
       checkComplete: (_engine, lastClear) =>
-        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= minLines),
       checkFailed: (engine, lastClear) =>
         engine.isGameOver ||
-        (engine.piecesPlaced >= 7 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+        (engine.piecesPlaced >= totalPieces &&
+          !(lastClear && lastClear.isTSpin && lastClear.lines >= minLines)),
     };
   }
 

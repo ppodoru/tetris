@@ -53,7 +53,7 @@ export const TSPIN_RUSH_MODES: Record<
     target: 5,
     unitLabel: 'BUILDS LEFT',
     finalLabel: 'FINAL 2!',
-    summary: '빈 보드 7-Bag 직접 빌드 5회',
+    summary: '빈 보드 TSD·TST 풀 빌드 5회',
   },
 };
 
