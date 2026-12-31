@@ -536,124 +536,146 @@
   animation: finaleBorderPulse 0.65s ease-in-out infinite;
 }
 
-/* ================= 40L SPRINT PROGRESS HUD BAR ================= */
-.sprint-hud-bar {
-  width: 100%;
-  max-width: 540px;
-  padding: 8px 12px 9px;
-  border-radius: 12px;
-  background: rgba(12, 18, 36, 0.88);
+/* ================= 40L SPRINT VERTICAL SIDE METER (TETR.IO Style) ================= */
+.sprint-side-meter {
+  position: relative;
+  width: 16px;
+  align-self: stretch;
+  border-radius: 7px;
+  background: rgba(5, 8, 18, 0.92);
   border: 1px solid rgba(0, 229, 255, 0.34);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  justify-content: flex-end;
+  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.6);
   transition: border-color 0.25s, box-shadow 0.25s;
 }
 
-.sprint-hud-bar.finale-10 {
-  border-color: rgba(0, 229, 255, 0.72);
-  box-shadow: 0 0 22px rgba(0, 229, 255, 0.22);
+.sprint-side-meter.finale-10 {
+  border-color: rgba(192, 72, 255, 0.78);
+  box-shadow: 0 0 16px rgba(192, 72, 255, 0.35);
 }
 
-.sprint-hud-bar.finale-5 {
-  border-color: rgba(255, 214, 0, 0.88);
-  background: linear-gradient(135deg, rgba(40, 28, 10, 0.9), rgba(16, 18, 36, 0.92));
-  box-shadow: 0 0 28px rgba(255, 214, 0, 0.32);
+.sprint-side-meter.finale-5 {
+  border-color: rgba(255, 214, 0, 0.95);
+  box-shadow: 0 0 22px rgba(255, 214, 0, 0.58);
 }
 
-.sprint-hud-top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.sprint-left-count {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-}
-
-.sprint-left-count strong {
-  font-family: ui-monospace, 'Cascadia Code', monospace;
-  font-size: 1.35rem;
-  font-weight: 900;
-  line-height: 1;
-  color: var(--accent-cyan);
-  text-shadow: 0 0 12px rgba(0, 229, 255, 0.45);
-}
-
-.sprint-hud-bar.finale-5 .sprint-left-count strong {
-  color: var(--accent-gold);
-  text-shadow: 0 0 16px rgba(255, 214, 0, 0.7);
-}
-
-.sprint-left-count span {
-  font-size: 0.68rem;
-  font-weight: 900;
-  letter-spacing: 1.3px;
-  color: var(--text-muted);
-}
-
-.sprint-hud-bar.finale-5 .sprint-left-count span {
-  color: #ffe066;
-}
-
-.sprint-right-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-family: ui-monospace, 'Cascadia Code', monospace;
-  font-size: 0.8rem;
-  font-weight: 800;
-  color: #dce6ff;
-}
-
-.sprint-pps-pill {
-  font-size: 0.68rem;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--accent-cyan);
-}
-
-.sprint-track {
-  position: relative;
+.sprint-side-fill {
   width: 100%;
-  height: 11px;
-  border-radius: 999px;
-  background: rgba(5, 8, 18, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  overflow: hidden;
+  background: linear-gradient(0deg, #0088ff 0%, #00e5ff 55%, #00e676 100%);
+  box-shadow: 0 0 14px rgba(0, 229, 255, 0.6);
+  transition: height 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.sprint-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #0095ff, #00e5ff, #00e676);
-  box-shadow: 0 0 14px rgba(0, 229, 255, 0.55);
-  transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+.sprint-side-meter.finale-10 .sprint-side-fill {
+  background: linear-gradient(0deg, #00e5ff 0%, #c048ff 58%, #ffd600 100%);
+  box-shadow: 0 0 18px rgba(192, 72, 255, 0.72);
 }
 
-.sprint-hud-bar.finale-10 .sprint-fill {
-  background: linear-gradient(90deg, #00e5ff, #c048ff, #ffd600);
-  box-shadow: 0 0 18px rgba(192, 72, 255, 0.65);
+.sprint-side-meter.finale-5 .sprint-side-fill {
+  background: linear-gradient(0deg, #ff7b00 0%, #ffd600 60%, #ffffff 100%);
+  box-shadow: 0 0 24px rgba(255, 214, 0, 0.95);
+  animation: blinkSprintFinale 0.45s ease-in-out infinite;
 }
 
-.sprint-hud-bar.finale-5 .sprint-fill {
-  background: linear-gradient(90deg, #ff9500, #ffd600, #ffffff);
-  box-shadow: 0 0 22px rgba(255, 214, 0, 0.85);
-}
-
-.sprint-tick {
+.sprint-side-tick {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 1.5px;
-  background: rgba(255, 255, 255, 0.32);
+  left: 0;
+  right: 0;
+  height: 1.5px;
+  background: rgba(255, 255, 255, 0.38);
   pointer-events: none;
+}
+
+.sprint-side-rem {
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 0.64rem;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 1px 4px #000, 0 0 6px #000;
+  pointer-events: none;
+}
+
+@keyframes blinkSprintFinale {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.38);
+  }
+}
+
+/* ================= BOLD FULL-WIDTH 10-LINE MILESTONE BANNER ================= */
+.milestone-banner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 28%;
+  z-index: 18;
+  pointer-events: none;
+  text-align: center;
+  padding: 12px 8px;
+  background: linear-gradient(
+    90deg,
+    rgba(6, 10, 24, 0) 0%,
+    rgba(8, 14, 32, 0.9) 18%,
+    rgba(8, 14, 32, 0.92) 82%,
+    rgba(6, 10, 24, 0) 100%
+  );
+  border-top: 2px solid var(--ms-accent, #00e5ff);
+  border-bottom: 2px solid var(--ms-accent, #00e5ff);
+  box-shadow: 0 0 32px rgba(0, 0, 0, 0.65);
+  animation: milestoneImpact 1.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.milestone-title {
+  font-size: clamp(1.9rem, 3.2vh, 2.6rem);
+  font-weight: 900;
+  letter-spacing: 2.5px;
+  line-height: 1.05;
+  color: var(--ms-accent, #00e5ff);
+  text-shadow:
+    0 3px 14px rgba(0, 0, 0, 0.95),
+    0 0 26px var(--ms-accent, #00e5ff);
+}
+
+.milestone-sub {
+  margin-top: 3px;
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 2.2px;
+  color: #ffffff;
+  opacity: 0.92;
+  text-shadow: 0 1px 6px #000;
+}
+
+@keyframes milestoneImpact {
+  0% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+  12% {
+    opacity: 1;
+    transform: scale(0.98);
+  }
+  20% {
+    transform: scale(1.03);
+  }
+  78% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.96);
+  }
 }
 
 @keyframes finaleBorderPulse {
@@ -3838,30 +3860,22 @@ kbd {
     max-width: calc(100vw - 134px);
   }
 
-  .sprint-hud-bar {
-    padding: 5px 10px 6px;
-    gap: 4px;
-    border-radius: 10px;
+  .sprint-side-meter {
+    width: 11px;
+    border-radius: 5px;
   }
 
-  .sprint-left-count strong {
-    font-size: 1.12rem;
+  .sprint-side-rem {
+    font-size: 0.52rem;
   }
 
-  .sprint-left-count span {
-    font-size: 0.6rem;
+  .milestone-title {
+    font-size: 1.7rem;
+    letter-spacing: 1.8px;
   }
 
-  .sprint-right-meta {
-    font-size: 0.72rem;
-  }
-
-  .sprint-track {
-    height: 9px;
-  }
-
-  .board-wrapper:has(.sprint-hud-bar) .canvas-inner {
-    height: min(67dvh, calc((100vw - 164px) * 2), 540px);
+  .milestone-sub {
+    font-size: 0.66rem;
   }
 
   .canvas-inner {

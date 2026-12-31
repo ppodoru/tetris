@@ -71,6 +71,13 @@ interface CalloutItem {
   createdAt: number;
 }
 
+interface MilestoneBanner {
+  id: number;
+  title: string;
+  sub: string;
+  accent: string;
+}
+
 // Precisely crop a piece shape to its non-empty bounding box so previews sit dead-center
 function getTrimmedShape(type: PieceType): number[][] {
   const shape = SHAPES[type][0];
@@ -325,6 +332,8 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
     const shakeRef = useRef<number>(0);
     const calloutIdRef = useRef<number>(1);
     const [callouts, setCallouts] = useState<CalloutItem[]>([]);
+    const [milestoneBanner, setMilestoneBanner] = useState<MilestoneBanner | null>(null);
+    const milestoneTimerRef = useRef<number | null>(null);
 
     const pushCallout = (titleText: string, subText: string | undefined, accent: string) => {
       const id = calloutIdRef.current++;
@@ -456,7 +465,15 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
       },
 
       triggerMilestone(titleText: string, subText: string, accent: string) {
-        pushCallout(titleText, subText, accent);
+        if (milestoneTimerRef.current !== null) {
+          window.clearTimeout(milestoneTimerRef.current);
+        }
+        const id = calloutIdRef.current++;
+        setMilestoneBanner({ id, title: titleText, sub: subText, accent });
+        milestoneTimerRef.current = window.setTimeout(() => {
+          setMilestoneBanner(null);
+          milestoneTimerRef.current = null;
+        }, 1850);
       },
 
       resetFx() {
@@ -467,6 +484,11 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
         bounceRef.current = 0;
         shakeRef.current = 0;
         setCallouts([]);
+        setMilestoneBanner(null);
+        if (milestoneTimerRef.current !== null) {
+          window.clearTimeout(milestoneTimerRef.current);
+          milestoneTimerRef.current = null;
+        }
       },
     }));
 
@@ -780,33 +802,6 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
           {subtitle && <span className="board-player-badge">{subtitle}</span>}
         </div>
 
-        {/* PROMINENT 40L SPRINT PROGRESS HUD (PC & Mobile) */}
-        {sprintTarget && sprintRemaining !== null && (
-          <div
-            className={`sprint-hud-bar ${isSprintFinal5 ? 'finale-5' : isSprintFinal10 ? 'finale-10' : ''}`}
-          >
-            <div className="sprint-hud-top">
-              <div className="sprint-left-count">
-                <strong>{sprintRemaining}</strong>
-                <span>{isSprintFinal5 ? 'FINAL LEFT!' : 'LINES LEFT'}</span>
-              </div>
-              <div className="sprint-right-meta">
-                <span>
-                  {Math.min(engine.linesCleared, sprintTarget)} / {sprintTarget}
-                </span>
-                <span className="sprint-pps-pill">{pps} PPS</span>
-              </div>
-            </div>
-            <div className="sprint-track">
-              <div className="sprint-fill" style={{ width: `${progressPct}%` }} />
-              {/* 10 / 20 / 30 milestone tick marks */}
-              <span className="sprint-tick" style={{ left: '25%' }} />
-              <span className="sprint-tick" style={{ left: '50%' }} />
-              <span className="sprint-tick" style={{ left: '75%' }} />
-            </div>
-          </div>
-        )}
-
         <div className="board-container">
           {/* LEFT COLUMN: HOLD + MOBILE OPPONENT + STATS (DESKTOP) */}
           <div className="board-info left">
@@ -866,7 +861,7 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
             </div>
           </div>
 
-          {/* CENTER: GARBAGE METER + CANVAS */}
+          {/* CENTER: GARBAGE METER (Battle) OR VERTICAL SPRINT PROGRESS BAR (40L, TETR.IO style) + CANVAS */}
           <div
             ref={frameRef}
             className={`canvas-stage ${isDanger ? 'danger-border' : ''} ${
@@ -882,6 +877,25 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
                 {pendingGarbage > 0 && (
                   <span className="garbage-count-badge">{pendingGarbage}</span>
                 )}
+              </div>
+            )}
+
+            {!isBattle && sprintTarget && sprintRemaining !== null && (
+              <div
+                className={`sprint-side-meter ${
+                  isSprintFinal5 ? 'finale-5' : isSprintFinal10 ? 'finale-10' : ''
+                }`}
+                title={`40L Progress: ${engine.linesCleared} / ${sprintTarget}`}
+              >
+                <div
+                  className="sprint-side-fill"
+                  style={{ height: `${progressPct}%` }}
+                />
+                {/* 10 / 20 / 30 line horizontal divider ticks */}
+                <span className="sprint-side-tick" style={{ bottom: '25%' }} />
+                <span className="sprint-side-tick" style={{ bottom: '50%' }} />
+                <span className="sprint-side-tick" style={{ bottom: '75%' }} />
+                <span className="sprint-side-rem">{sprintRemaining}</span>
               </div>
             )}
 
@@ -922,6 +936,19 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
                   </div>
                 ))}
               </div>
+
+              {/* Bold Full-Width Milestone Banner (30 LEFT! / HALFWAY! / FINAL 10!) */}
+              {milestoneBanner && (
+                <div
+                  key={milestoneBanner.id}
+                  className="milestone-banner"
+                  style={{ '--ms-accent': milestoneBanner.accent } as React.CSSProperties}
+                  aria-hidden="true"
+                >
+                  <div className="milestone-title">{milestoneBanner.title}</div>
+                  <div className="milestone-sub">{milestoneBanner.sub}</div>
+                </div>
+              )}
 
               {countdown !== null && countdown !== undefined && (
                 <div className="countdown-overlay">
