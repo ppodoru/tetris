@@ -128,6 +128,7 @@ function App() {
     startTime: number;
     moved: boolean;
     horizontalMoved: boolean;
+    softDropSteps: number;
     holdTriggered: boolean;
   } | null>(null);
   const activePointersRef = useRef<
@@ -135,9 +136,25 @@ function App() {
   >(new Map());
   const twoFingerStateRef = useRef<{
     active: boolean;
-    triggered: boolean;
-    startedAt: number;
-  }>({ active: false, triggered: false, startedAt: 0 });
+    hadMultiTouch: boolean;
+    secondaryId: number | null;
+    secondaryStartX: number;
+    secondaryStartY: number;
+    secondaryLastX: number;
+    secondaryLastY: number;
+    secondaryStartTime: number;
+    secondaryMoved: boolean;
+  }>({
+    active: false,
+    hadMultiTouch: false,
+    secondaryId: null,
+    secondaryStartX: 0,
+    secondaryStartY: 0,
+    secondaryLastX: 0,
+    secondaryLastY: 0,
+    secondaryStartTime: 0,
+    secondaryMoved: false,
+  });
 
   // Settings
   const [bindings, setBindings] = useState<KeyBindings>(loadBindings);
@@ -1861,18 +1878,37 @@ function App() {
       startTime: now,
     });
 
-    // Detect two-finger tap for 180-degree rotation
-    if (activePointersRef.current.size === 2) {
-      const primary = gestureRef.current;
-      if (!primary || !primary.moved) {
-        twoFingerStateRef.current = { active: true, triggered: false, startedAt: now };
-        gestureRef.current = null;
-      }
+    // Multi-touch mode (e.g., hold left thumb + tap or swipe down with right thumb):
+    // - Tap 2nd finger -> CCW rotate (or 180° when Two-Way Rotate is ON)
+    // - Swipe down 2nd finger -> 100% SAFE Soft Drop (never triggers Hard Drop!)
+    if (activePointersRef.current.size >= 2) {
+      gestureRef.current = null;
+      twoFingerStateRef.current = {
+        active: true,
+        hadMultiTouch: true,
+        secondaryId: e.pointerId,
+        secondaryStartX: e.clientX,
+        secondaryStartY: e.clientY,
+        secondaryLastX: e.clientX,
+        secondaryLastY: e.clientY,
+        secondaryStartTime: now,
+        secondaryMoved: false,
+      };
       return;
     }
 
     if (activePointersRef.current.size === 1) {
-      twoFingerStateRef.current = { active: false, triggered: false, startedAt: 0 };
+      twoFingerStateRef.current = {
+        active: false,
+        hadMultiTouch: false,
+        secondaryId: null,
+        secondaryStartX: 0,
+        secondaryStartY: 0,
+        secondaryLastX: 0,
+        secondaryLastY: 0,
+        secondaryStartTime: 0,
+        secondaryMoved: false,
+      };
       gestureRef.current = {
         pointerId: e.pointerId,
         startX: e.clientX,
@@ -1882,17 +1918,44 @@ function App() {
         startTime: now,
         moved: false,
         horizontalMoved: false,
+        softDropSteps: 0,
         holdTriggered: false,
       };
     }
   };
 
   const handleArenaPointerMove = (e: React.PointerEvent<HTMLElement>) => {
-    if (twoFingerStateRef.current.active) {
+    const tf = twoFingerStateRef.current;
+    if (tf.active || tf.hadMultiTouch) {
       e.preventDefault();
-      const info = activePointersRef.current.get(e.pointerId);
-      if (info && Math.hypot(e.clientX - info.startX, e.clientY - info.startY) > 26) {
-        twoFingerStateRef.current.active = false;
+      if (!isPlayActive || !tf.active || e.pointerId !== tf.secondaryId) return;
+
+      // 2nd-finger swipe while holding 1st finger: ultra-responsive safe Soft Drop (NO Hard Drop!)
+      const softStepPx = Math.max(16, Math.min(24, window.innerHeight / 38));
+      const cellPx = Math.max(26, Math.min(35, window.innerWidth / 12.5));
+      const dx = e.clientX - tf.secondaryLastX;
+      const dy = e.clientY - tf.secondaryLastY;
+
+      if (dy >= softStepPx && dy >= Math.abs(dx) * 0.85) {
+        const steps = Math.trunc(dy / softStepPx);
+        for (let i = 0; i < steps; i++) {
+          runTouchAction('down');
+        }
+        tf.secondaryLastY += steps * softStepPx;
+        tf.secondaryLastX = e.clientX;
+        tf.secondaryMoved = true;
+        return;
+      }
+
+      if (Math.abs(dx) >= cellPx) {
+        const steps = Math.trunc(dx / cellPx);
+        const dir = steps > 0 ? 'right' : 'left';
+        for (let i = 0; i < Math.abs(steps); i++) {
+          runTouchAction(dir);
+        }
+        tf.secondaryLastX += steps * cellPx;
+        tf.secondaryLastY = e.clientY;
+        tf.secondaryMoved = true;
       }
       return;
     }
@@ -1929,6 +1992,7 @@ function App() {
         runTouchAction('down');
       }
       g.lastStepY += steps * downThreshold;
+      g.softDropSteps += steps;
       g.moved = true;
     }
 
@@ -1942,22 +2006,39 @@ function App() {
   };
 
   const handleArenaPointerUp = (e: React.PointerEvent<HTMLElement>) => {
-    const pointerInfo = activePointersRef.current.get(e.pointerId);
     activePointersRef.current.delete(e.pointerId);
 
-    // Complete 2-finger tap: default -> CCW (↺), when Two-Way Rotate is ON -> 180° rotation
-    if (twoFingerStateRef.current.active) {
+    const tf = twoFingerStateRef.current;
+    if (tf.active || tf.hadMultiTouch) {
+      // Secondary finger released without dragging -> trigger CCW (default) or 180° (Two-Way ON)
       if (
-        !twoFingerStateRef.current.triggered &&
-        pointerInfo &&
-        performance.now() - twoFingerStateRef.current.startedAt < 280 &&
-        Math.hypot(e.clientX - pointerInfo.startX, e.clientY - pointerInfo.startY) < 24
+        tf.active &&
+        e.pointerId === tf.secondaryId &&
+        !tf.secondaryMoved &&
+        performance.now() - tf.secondaryStartTime < 320 &&
+        Math.hypot(e.clientX - tf.secondaryStartX, e.clientY - tf.secondaryStartY) < 24
       ) {
-        twoFingerStateRef.current.triggered = true;
         runTouchAction(visualSettings.mobileTwoWayRotate ? 'rotate180' : 'rotateCCW');
       }
+
+      if (e.pointerId === tf.secondaryId) {
+        tf.active = false;
+        tf.secondaryId = null;
+      }
+
+      // Keep hadMultiTouch true until the anchor finger also lifts so releasing left thumb never fires a stray CW tap!
       if (activePointersRef.current.size === 0) {
-        twoFingerStateRef.current = { active: false, triggered: false, startedAt: 0 };
+        twoFingerStateRef.current = {
+          active: false,
+          hadMultiTouch: false,
+          secondaryId: null,
+          secondaryStartX: 0,
+          secondaryStartY: 0,
+          secondaryLastX: 0,
+          secondaryLastY: 0,
+          secondaryStartTime: 0,
+          secondaryMoved: false,
+        };
       }
       return;
     }
@@ -1972,11 +2053,13 @@ function App() {
     const dist = Math.hypot(totalDx, totalDy);
 
     const verticalVelocity = totalDy / elapsed;
+    // Only fast intentional downward flicks trigger Hard Drop (never trigger after controlled soft drop!)
     if (
       !g.holdTriggered &&
-      totalDy > 44 &&
-      Math.abs(totalDx) < totalDy * 0.68 &&
-      (verticalVelocity > 0.42 || (elapsed < 230 && totalDy > 52))
+      g.softDropSteps < 2 &&
+      totalDy > 48 &&
+      Math.abs(totalDx) < totalDy * 0.65 &&
+      (verticalVelocity > 0.48 || (elapsed < 210 && totalDy > 56))
     ) {
       runTouchAction('hardDrop');
       return;
@@ -1996,7 +2079,17 @@ function App() {
   const handleArenaPointerCancel = (e: React.PointerEvent<HTMLElement>) => {
     activePointersRef.current.delete(e.pointerId);
     if (activePointersRef.current.size === 0) {
-      twoFingerStateRef.current = { active: false, triggered: false, startedAt: 0 };
+      twoFingerStateRef.current = {
+        active: false,
+        hadMultiTouch: false,
+        secondaryId: null,
+        secondaryStartX: 0,
+        secondaryStartY: 0,
+        secondaryLastX: 0,
+        secondaryLastY: 0,
+        secondaryStartTime: 0,
+        secondaryMoved: false,
+      };
     }
     gestureRef.current = null;
   };
@@ -2702,15 +2795,15 @@ function App() {
                 <>
                   <span>좌탭 ↺</span>
                   <span>우탭 ↻</span>
-                  <span>2손가락 180°</span>
+                  <span>2손탭 180°</span>
                 </>
               ) : (
                 <>
                   <span>탭 ↻</span>
-                  <span>2손가락 ↺</span>
+                  <span>2손탭 ↺</span>
                 </>
               )}
-              <span>드래그 이동</span>
+              <span>2손↓ 소프트</span>
               <span>↓플릭 드롭</span>
               <span>↑홀드</span>
             </div>

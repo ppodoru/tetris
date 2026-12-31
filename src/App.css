@@ -1468,14 +1468,18 @@ kbd {
 
 .dock-actions {
   display: grid;
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 7px;
+  width: 100%;
+  min-width: 0;
 }
 
 .dock-btn {
   display: inline-flex;
   align-items: center;
   gap: 9px;
+  min-width: 0;
+  overflow: hidden;
   padding: 9px 12px;
   border-radius: 11px;
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -4369,9 +4373,34 @@ kbd {
 
   .dock-btn.tspin,
   .dock-btn.guide {
-    padding: 8px 9px;
-    font-size: 0.73rem;
+    padding: 8px 8px;
+    font-size: 0.72rem;
     gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .dock-actions {
+    gap: 5px;
+  }
+
+  .dock-btn.tutorial {
+    padding: 8px 9px;
+    gap: 6px;
+  }
+
+  .dock-btn.tutorial .new-pill {
+    display: none;
+  }
+
+  .dock-btn-copy strong {
+    font-size: 0.76rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dock-btn-copy small {
+    font-size: 0.62rem;
   }
 
   .coach-cue-pc {

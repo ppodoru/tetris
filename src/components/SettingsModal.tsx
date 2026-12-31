@@ -193,8 +193,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="toggle-copy">
                 <span>모바일 좌/우 분리 회전 + 두 손가락 180°</span>
                 <small>
-                  끄기(기본): 어디든 탭=시계(↻) · 두 손가락 탭=반시계(↺) / 켜기: 좌탭=↺ · 우탭=↻ ·
-                  두 손가락=180°
+                  끄기(기본): 탭=↻ · 한 손 댄 채 탭=↺ · 한 손 댄 채 ↓=안전 소프트드롭 / 켜기:
+                  좌탭=↺ · 우탭=↻ · 2손탭=180°
                 </small>
               </div>
               <input
