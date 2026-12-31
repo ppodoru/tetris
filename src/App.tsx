@@ -170,6 +170,7 @@ function App() {
   const [savedRoomSession, setSavedRoomSession] = useState<ActiveRoomSession | null>(
     loadActiveRoomSession
   );
+  const [showCreateRoomChoice, setShowCreateRoomChoice] = useState(false);
 
   const socketRef = useRef<Socket | null>(null);
   const p2pRef = useRef<TetrisP2PClient | null>(null);
@@ -1455,6 +1456,18 @@ function App() {
     }
   };
 
+  const handleRequestCreateRoom = () => {
+    if (
+      networkBackend === 'p2p' &&
+      savedRoomSession &&
+      savedRoomSession.role === 'host'
+    ) {
+      setShowCreateRoomChoice(true);
+      return;
+    }
+    handleCreateRoom();
+  };
+
   const handleOpenJoin = () => {
     cleanupNetwork();
     setRemoteError('');
@@ -1721,10 +1734,11 @@ function App() {
             startTutorialStep(firstIncomplete >= 0 ? firstIncomplete : 0);
           }}
           onOpenAttackGuide={() => setIsAttackGuideOpen(true)}
-          onCreateRoom={() => handleCreateRoom()}
+          onCreateRoom={handleRequestCreateRoom}
           onOpenJoin={handleOpenJoin}
           onJoinRoomCode={handleJoinRoomCode}
           onJoinSocketRoom={handleJoinSocketRoom}
+          onReclaimHostCode={(code) => handleCreateRoom(code)}
           onManualReconnect={handleManualReconnect}
           onCopyCode={handleCopyCode}
           onCopyInviteLink={handleCopyInviteLink}
@@ -1979,6 +1993,49 @@ function App() {
               : undefined
           }
         />
+      )}
+
+      {/* CREATE ROOM CHOICE MODAL (when a previous host room session exists) */}
+      {!isGameStarted && showCreateRoomChoice && savedRoomSession && (
+        <div className="modal-backdrop" onClick={() => setShowCreateRoomChoice(false)}>
+          <div className="glass-modal room-choice-modal" onClick={(e) => e.stopPropagation()}>
+            <h2>이전 방을 이어서 열까요?</h2>
+            <p className="pause-hint">
+              직전에 만든 방 코드 <strong>{savedRoomSession.roomCode}</strong>가 남아 있습니다.
+              같은 코드로 열면 이미 공유한 초대 링크로 바로 입장할 수 있습니다.
+            </p>
+            <div className="pause-actions">
+              <button
+                type="button"
+                className="btn-accent blue"
+                onClick={() => {
+                  const prevCode = savedRoomSession.roomCode;
+                  setShowCreateRoomChoice(false);
+                  handleCreateRoom(prevCode);
+                }}
+              >
+                이전 방 ({savedRoomSession.roomCode}) 다시 열기
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  setShowCreateRoomChoice(false);
+                  handleCreateRoom();
+                }}
+              >
+                새 방 코드로 만들기
+              </button>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setShowCreateRoomChoice(false)}
+              >
+                취소
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* FIRST-TIME PLAYER NICKNAME PROMPT */}

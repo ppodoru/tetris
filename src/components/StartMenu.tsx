@@ -52,6 +52,7 @@ interface StartMenuProps {
   onOpenJoin: () => void;
   onJoinRoomCode: (code: string) => void;
   onJoinSocketRoom: (code: string) => void;
+  onReclaimHostCode: (code: string) => void;
   onManualReconnect: () => void;
   onCopyCode: () => void;
   onCopyInviteLink: () => void;
@@ -90,6 +91,7 @@ const StartMenu: React.FC<StartMenuProps> = ({
   onOpenJoin,
   onJoinRoomCode,
   onJoinSocketRoom,
+  onReclaimHostCode,
   onManualReconnect,
   onCopyCode,
   onCopyInviteLink,
@@ -97,6 +99,7 @@ const StartMenu: React.FC<StartMenuProps> = ({
   onOpenSettings,
 }) => {
   const [mobileTab, setMobileTab] = useState<'play' | 'rank'>('play');
+  const [reclaimInput, setReclaimInput] = useState('');
   const trimmedName = playerName.trim();
   const mySolo = leaderboardStore.solo[trimmedName];
   const myBattle = computeBattleRankings(leaderboardStore).find((e) => e.name === trimmedName);
@@ -395,6 +398,36 @@ const StartMenu: React.FC<StartMenuProps> = ({
                     </button>
                   </div>
                 </div>
+              )}
+
+              {networkBackend === 'p2p' && (
+                <form
+                  className="reclaim-host-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const clean = reclaimInput.trim().toUpperCase();
+                    if (/^[A-Z0-9]{4,8}$/.test(clean)) {
+                      onReclaimHostCode(clean);
+                      setReclaimInput('');
+                    }
+                  }}
+                >
+                  <input
+                    type="text"
+                    value={reclaimInput}
+                    onChange={(e) => setReclaimInput(e.target.value.toUpperCase())}
+                    placeholder="이전 방 코드 입력 (방장 복구)"
+                    maxLength={8}
+                    className="reclaim-code-input"
+                  />
+                  <button
+                    type="submit"
+                    className="btn-ghost sm"
+                    disabled={!/^[A-Z0-9]{4,8}$/.test(reclaimInput.trim())}
+                  >
+                    이 코드로 열기
+                  </button>
+                </form>
               )}
 
               <div className="lobby-footer-actions">
