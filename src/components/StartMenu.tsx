@@ -160,7 +160,13 @@ const StartMenu: React.FC<StartMenuProps> = ({
 
       {/* ARCADE LAUNCHER TOP BAR */}
       <div className="home-topbar">
-        <div className="home-brand-wrap">
+        <button
+          type="button"
+          className="home-brand-wrap home-brand-btn"
+          onClick={() => window.location.reload()}
+          title="앱 새로고침 (최신 버전 불러오기)"
+          aria-label="NEON TETRIS 새로고침"
+        >
           <BrandEmblem />
           <div className="home-brand">
             <h1 className="home-title">
@@ -168,7 +174,7 @@ const StartMenu: React.FC<StartMenuProps> = ({
             </h1>
             <span className="home-tagline">SRS+ · 7-BAG · LIVE BATTLE EDITION</span>
           </div>
-        </div>
+        </button>
 
         <div className="home-profile-controls">
           <div className="player-card-pill">
