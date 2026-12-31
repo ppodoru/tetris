@@ -946,7 +946,7 @@ function App() {
           }
         }
 
-        // Free-Build T-Spin Challenge (count10 / points20 / attack40)
+        // Free-Build Challenge (count10: T-Spin x10 / points20: T-Spin 20PT / attack40: All Attacks 40 lines!)
         if (gameModeRef.current === 'tspin-free' && evt.lines >= 1) {
           const rule = tspinFreeRuleRef.current;
           let delta = 0;
@@ -956,12 +956,8 @@ function App() {
             if (evt.isTSpinMini) delta = 1;
             else if (evt.isTSpin) delta = Math.min(3, evt.lines);
           } else if (rule === 'attack40') {
-            if (evt.isTSpinMini) {
-              delta = 1 + (evt.isB2B ? 1 : 0);
-            } else if (evt.isTSpin) {
-              const baseAtk = evt.lines === 1 ? 2 : evt.lines === 2 ? 4 : 6;
-              delta = baseAtk + (evt.isB2B ? 1 : 0);
-            }
+            // All battle attacks count: T-Spin, Tetris, Double/Triple, B2B, Combo, Perfect Clear!
+            delta = evt.attack;
           }
 
           if (delta > 0) {

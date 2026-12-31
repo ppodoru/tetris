@@ -272,10 +272,14 @@ const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
                   {tspinSubTab === 'points20'
                     ? 'T-Spin 20PT 챌린지 기록이 없습니다'
                     : tspinSubTab === 'attack40'
-                      ? 'T-Spin 40ATK 챌린지 기록이 없습니다'
+                      ? '40 ATK 챌린지 기록이 없습니다'
                       : 'T-Spin 10회 챌린지 기록이 없습니다'}
                 </p>
-                <small>자유 보드 챌린지를 완주하면 최단 시간과 PPS가 기록됩니다</small>
+                <small>
+                  {tspinSubTab === 'attack40'
+                    ? 'T-Spin·Tetris·콤보·B2B 등 모든 공격으로 40줄을 먼저 채워보세요'
+                    : '자유 보드 챌린지를 완주하면 최단 시간과 PPS가 기록됩니다'}
+                </small>
               </div>
             ) : (
               <table className="leaderboard-table">

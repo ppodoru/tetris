@@ -49,11 +49,11 @@ export const TSPIN_FREE_RULES: Record<
   },
   attack40: {
     shortLabel: '40ATK',
-    title: 'T-SPIN 40ATK',
+    title: '40 ATK 챌린지',
     target: 40,
     unitLabel: 'ATK LEFT',
     finalLabel: 'FINAL 10!',
-    summary: '공격력 합계 40 (B2B +1)',
+    summary: '모든 공격 합계 40줄 달성',
   },
 };
 
