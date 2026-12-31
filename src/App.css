@@ -1767,12 +1767,24 @@ kbd {
 .tile-record {
   position: relative;
   z-index: 1;
-  display: inline-flex;
+  display: flex;
   align-items: baseline;
   gap: 6px;
   margin-top: 2px;
   font-size: 0.78rem;
   color: #b7c8e6;
+  width: 100%;
+  min-width: 0;
+  height: 1.35em;
+  line-height: 1.35;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.tile-record span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tile-record em {

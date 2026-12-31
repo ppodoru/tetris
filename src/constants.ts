@@ -37,7 +37,7 @@ export const TSPIN_FREE_RULES: Record<
     target: 10,
     unitLabel: 'T-SPINS LEFT',
     finalLabel: 'FINAL 3!',
-    summary: '정식 T-Spin 10회 (Mini 제외)',
+    summary: '정식 T-Spin 10회 달성',
   },
   points20: {
     shortLabel: '20PT',
@@ -45,7 +45,7 @@ export const TSPIN_FREE_RULES: Record<
     target: 20,
     unitLabel: 'PTS LEFT',
     finalLabel: 'FINAL 5 PT!',
-    summary: 'Mini/S +1 · D +2 · T +3 → 20PT',
+    summary: 'Mini·S +1 / D +2 / T +3',
   },
   attack40: {
     shortLabel: '40ATK',
@@ -53,7 +53,7 @@ export const TSPIN_FREE_RULES: Record<
     target: 40,
     unitLabel: 'ATK LEFT',
     finalLabel: 'FINAL 10!',
-    summary: 'Mini +1·S +2·D +4·T +6·B2B +1 → 40ATK',
+    summary: '공격력 합계 40 (B2B +1)',
   },
 };
 
