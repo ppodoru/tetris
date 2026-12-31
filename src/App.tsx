@@ -9,7 +9,7 @@ import StartMenu from './components/StartMenu';
 import SettingsModal from './components/SettingsModal';
 import GameOverModal from './components/GameOverModal';
 import PauseModal from './components/PauseModal';
-import { AttackGuideModal, TutorialPanel } from './components/TutorialGuide';
+import { AttackGuideModal, TutorialClearOverlay, TutorialPanel } from './components/TutorialGuide';
 import {
   IconBolt,
   IconBook,
@@ -1176,7 +1176,7 @@ function App() {
 
     const preventDefault = (e: Event) => e.preventDefault();
     const preventArenaTouch = (e: Event) => {
-      if ((e.target as HTMLElement)?.closest?.('.tutorial-panel, button')) return;
+      if ((e.target as HTMLElement)?.closest?.('.tutorial-panel, .tutorial-clear-backdrop, button')) return;
       e.preventDefault();
     };
     const arenaEl = touchArenaRef.current;
@@ -1245,7 +1245,7 @@ function App() {
 
   const handleArenaPointerDown = (e: React.PointerEvent<HTMLElement>) => {
     if (!isPlayActive || e.pointerType === 'mouse') return;
-    if ((e.target as HTMLElement)?.closest?.('.tutorial-panel, button')) return;
+    if ((e.target as HTMLElement)?.closest?.('.tutorial-panel, .tutorial-clear-backdrop, button')) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     gestureRef.current = {
@@ -1748,15 +1748,9 @@ function App() {
                 step={TUTORIAL_STEPS[tutorialStepIdx]}
                 stepIndex={tutorialStepIdx}
                 completedIds={completedTutorialIds}
-                isStepCleared={isTutorialCleared}
                 onSelectStep={(idx) => startTutorialStep(idx)}
                 onRetryStep={() => startTutorialStep(tutorialStepIdx)}
-                onNextStep={() => startTutorialStep(tutorialStepIdx + 1)}
                 onOpenGuideModal={() => setIsAttackGuideOpen(true)}
-                onFinishTutorial={() => {
-                  showToast('모든 튜토리얼 단계를 마스터했습니다!');
-                  handleReturnToMenu();
-                }}
               />
             )}
 
@@ -1776,6 +1770,25 @@ function App() {
                 elapsedSec={elapsedSec}
                 sprintTarget={gameMode === 'sprint' ? SPRINT_TARGET_LINES : undefined}
                 countdown={countdown}
+                targetCells={
+                  gameMode === 'tutorial' && !isTutorialCleared
+                    ? TUTORIAL_STEPS[tutorialStepIdx].targetCells
+                    : undefined
+                }
+                clearOverlay={
+                  gameMode === 'tutorial' && isTutorialCleared ? (
+                    <TutorialClearOverlay
+                      step={TUTORIAL_STEPS[tutorialStepIdx]}
+                      stepIndex={tutorialStepIdx}
+                      onNextStep={() => startTutorialStep(tutorialStepIdx + 1)}
+                      onRetryStep={() => startTutorialStep(tutorialStepIdx)}
+                      onFinishTutorial={() => {
+                        showToast('모든 튜토리얼 단계를 마스터했습니다!');
+                        handleReturnToMenu();
+                      }}
+                    />
+                  ) : undefined
+                }
                 mobileOpponent={
                   !isSoloMode
                     ? {

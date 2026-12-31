@@ -26,6 +26,8 @@ interface TetrisBoardProps {
   isCompact?: boolean;
   countdown?: number | null;
   mobileOpponent?: MobileOpponentInfo;
+  targetCells?: Array<{ x: number; y: number }>;
+  clearOverlay?: React.ReactNode;
 }
 
 interface Particle {
@@ -280,11 +282,17 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
       isCompact = false,
       countdown,
       mobileOpponent,
+      targetCells,
+      clearOverlay,
     },
     ref
   ) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const frameRef = useRef<HTMLDivElement>(null);
+    const targetCellsRef = useRef<Array<{ x: number; y: number }>>(targetCells ?? []);
+    useEffect(() => {
+      targetCellsRef.current = targetCells ?? [];
+    }, [targetCells]);
     const particlesRef = useRef<Particle[]>([]);
     const trailsRef = useRef<DropTrail[]>([]);
     const rowFlashesRef = useRef<RowFlash[]>([]);
@@ -541,6 +549,26 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
               }
             }
 
+            // 4.5 Tutorial pulsing golden target guide cells
+            const targets = targetCellsRef.current;
+            if (targets.length > 0 && !engine.isGameOver) {
+              const pulse = 0.55 + 0.45 * Math.sin(now / 260);
+              ctx.save();
+              ctx.setLineDash([5, 3]);
+              for (const tc of targets) {
+                if (tc.y >= 0 && tc.y < ROWS && tc.x >= 0 && tc.x < COLS && !engine.grid[tc.y][tc.x]) {
+                  const px = tc.x * BLOCK_SIZE;
+                  const py = tc.y * BLOCK_SIZE;
+                  ctx.fillStyle = `rgba(255, 214, 0, ${0.14 + pulse * 0.16})`;
+                  ctx.fillRect(px + 2, py + 2, BLOCK_SIZE - 4, BLOCK_SIZE - 4);
+                  ctx.strokeStyle = `rgba(255, 224, 80, ${0.55 + pulse * 0.45})`;
+                  ctx.lineWidth = 2;
+                  ctx.strokeRect(px + 2, py + 2, BLOCK_SIZE - 4, BLOCK_SIZE - 4);
+                }
+              }
+              ctx.restore();
+            }
+
             // 5. Lock flashes
             lockFlashesRef.current = lockFlashesRef.current.filter((f) => now - f.createdAt < 150);
             for (const flash of lockFlashesRef.current) {
@@ -780,6 +808,8 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
                   </span>
                 </div>
               )}
+
+              {clearOverlay}
             </div>
           </div>
 
