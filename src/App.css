@@ -2811,7 +2811,7 @@ kbd {
 }
 
 .game-container.tutorial-layout .canvas-inner {
-  height: clamp(320px, calc(100dvh - 336px), 760px);
+  height: clamp(300px, calc(100dvh - 364px), 740px);
 }
 
 .tutorial-topbar-wrap {
@@ -2979,24 +2979,18 @@ kbd {
 
 .drill-filter-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-  padding-bottom: 1px;
-}
-
-.drill-filter-row::-webkit-scrollbar {
-  display: none;
+  justify-content: center;
+  gap: 4px;
 }
 
 .drill-filter-chip {
-  flex-shrink: 0;
+  flex: 0 1 auto;
   padding: 4px 9px;
   border-radius: 8px;
-  border: 1px solid rgba(130, 170, 245, 0.2);
-  background: rgba(9, 14, 29, 0.8);
+  border: 1px solid rgba(130, 170, 245, 0.22);
+  background: rgba(9, 14, 29, 0.84);
   font-size: 0.7rem;
   font-weight: 800;
   color: var(--text-muted);
@@ -4578,11 +4572,11 @@ kbd {
   }
 
   .drill-filter-row {
-    gap: 4px;
+    gap: 3px;
   }
 
   .drill-filter-chip {
-    padding: 3px 4px;
+    padding: 3px 6px;
     font-size: 0.62rem;
   }
 
@@ -5043,7 +5037,7 @@ kbd {
   }
 
   .game-container.tutorial-layout .canvas-inner {
-    height: min(calc(100dvh - 256px), calc((100vw - 164px) * 2), 510px);
+    height: min(calc(100dvh - 284px), calc((100vw - 164px) * 2), 495px);
   }
 
   .garbage-meter-track {
