@@ -102,7 +102,7 @@ const TRANSIENT_ERROR_TYPES = new Set([
   'socket-closed',
   'webrtc',
 ]);
-const DISCONNECT_GRACE_MS = 12000;
+const DISCONNECT_GRACE_MS = 25000;
 
 export function generateRoomCode(length = 6): string {
   const bytes = new Uint8Array(length);
@@ -196,14 +196,18 @@ export class TetrisP2PClient {
 
     this.role = 'host';
     this.playerName = playerName || 'Player 1';
-    this.roomCode = preferredCode || generateRoomCode(6);
+    this.roomCode = preferredCode ? preferredCode.trim().toUpperCase() : generateRoomCode(6);
     this.retryCount = 0;
     this.hasCreatedRoom = false;
     this.hasGameStarted = false;
     this.opponentLeftExplicitly = false;
 
-    this.callbacks.onConnectionStatus?.('connecting', '방 코드를 발급하는 중...');
-    this.openHostPeer(false);
+    const isReclaiming = Boolean(preferredCode);
+    this.callbacks.onConnectionStatus?.(
+      'connecting',
+      isReclaiming ? `기존 방(${this.roomCode}) 복구 중...` : '방 코드를 발급하는 중...'
+    );
+    this.openHostPeer(isReclaiming);
   }
 
   private openHostPeer(isRecovery: boolean) {
@@ -260,15 +264,18 @@ export class TetrisP2PClient {
       if (this.destroyed || this.peer !== peer) return;
 
       if (err.type === 'unavailable-id') {
-        if (!this.hasCreatedRoom) {
+        if (!this.hasCreatedRoom && !isRecovery) {
           // Brand new room collided with an existing room code -> pick a new code
           this.roomCode = generateRoomCode(6);
           this.openHostPeer(false);
           return;
         }
-        // Recovering our own room code after iOS background: old socket on PeerJS server may take a few seconds to expire
-        if (this.retryCount < 8) {
-          this.callbacks.onConnectionStatus?.('reconnecting', '기존 방 코드 복구 중...');
+        // Recovering or reclaiming our own room code: old socket on PeerJS server may take a few seconds to expire
+        if (this.retryCount < 10) {
+          this.callbacks.onConnectionStatus?.(
+            'reconnecting',
+            `기존 방 코드(${this.roomCode}) 회수 대기 중... (${this.retryCount + 1}/10)`
+          );
           this.scheduleRecovery(1500);
           return;
         }
@@ -355,8 +362,8 @@ export class TetrisP2PClient {
       if (this.destroyed || this.peer !== peer) return;
       this.clearConnectTimeout();
 
-      if (isResume && this.hasGameStarted && !this.opponentLeftExplicitly && this.retryCount < 6) {
-        this.scheduleRecovery(1400);
+      if (isResume && this.hasGameStarted && !this.opponentLeftExplicitly && this.retryCount < 14) {
+        this.scheduleRecovery(1500);
         return;
       }
 
@@ -510,8 +517,20 @@ export class TetrisP2PClient {
           if (isHost) {
             this.clearDisconnectGrace();
             this.callbacks.onConnectionStatus?.('ready');
-            conn.send({ kind: 'resumed' } satisfies P2PMessage);
-            this.callbacks.onReconnected?.();
+            if (!this.hasGameStarted) {
+              // Host refreshed/reopened the room while guest was auto-reconnecting -> cleanly start a fresh match!
+              const guestName = (raw.name || 'Player 2').slice(0, 16);
+              this.hasGameStarted = true;
+              conn.send({
+                kind: 'game_start',
+                room: roomCode,
+                opponentName: playerName || 'Player 1',
+              } satisfies P2PMessage);
+              this.callbacks.onGameStart(roomCode, guestName);
+            } else {
+              conn.send({ kind: 'resumed' } satisfies P2PMessage);
+              this.callbacks.onReconnected?.();
+            }
           }
           break;
         case 'resumed':

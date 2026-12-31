@@ -10,6 +10,59 @@ const HANDLING_KEY = 'tetrisHandling';
 const PLAYER_NAME_KEY = 'tetrisPlayerName';
 const PLAYER_NAME_CONFIRMED_KEY = 'tetrisPlayerNameConfirmed';
 const VISUAL_SETTINGS_KEY = 'tetrisVisualSettings';
+const ACTIVE_ROOM_SESSION_KEY = 'tetrisActiveRoomSession';
+const ROOM_SESSION_TTL_MS = 10 * 60 * 1000; // 10 minutes
+
+export interface ActiveRoomSession {
+  roomCode: string;
+  role: 'host' | 'guest';
+  backend: 'p2p' | 'socket';
+  opponentName?: string;
+  savedAt: number;
+}
+
+export function saveActiveRoomSession(session: Omit<ActiveRoomSession, 'savedAt'>) {
+  try {
+    const payload: ActiveRoomSession = {
+      ...session,
+      savedAt: Date.now(),
+    };
+    localStorage.setItem(ACTIVE_ROOM_SESSION_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadActiveRoomSession(): ActiveRoomSession | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_ROOM_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ActiveRoomSession>;
+    if (
+      !parsed.roomCode ||
+      (parsed.role !== 'host' && parsed.role !== 'guest') ||
+      (parsed.backend !== 'p2p' && parsed.backend !== 'socket') ||
+      typeof parsed.savedAt !== 'number'
+    ) {
+      return null;
+    }
+    if (Date.now() - parsed.savedAt > ROOM_SESSION_TTL_MS) {
+      localStorage.removeItem(ACTIVE_ROOM_SESSION_KEY);
+      return null;
+    }
+    return parsed as ActiveRoomSession;
+  } catch {
+    return null;
+  }
+}
+
+export function clearActiveRoomSession() {
+  try {
+    localStorage.removeItem(ACTIVE_ROOM_SESSION_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 export interface VisualSettings {
   animatedBg: boolean;

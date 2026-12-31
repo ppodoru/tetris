@@ -2,12 +2,13 @@ import React, { useState } from 'react';
 import { AI_DIFFICULTIES, type AIDifficulty } from '../constants';
 import { computeBattleRankings, type LeaderboardStore } from '../leaderboard';
 import { TUTORIAL_STEPS } from '../tutorial';
-import { formatTime } from '../storage';
+import { formatTime, type ActiveRoomSession } from '../storage';
 import LeaderboardPanel from './LeaderboardPanel';
 import {
   IconBolt,
   IconBook,
   IconBot,
+  IconClose,
   IconCopy,
   IconGamepad,
   IconGlobe,
@@ -39,6 +40,9 @@ interface StartMenuProps {
   copiedLink: boolean;
   leaderboardStore: LeaderboardStore;
   completedTutorialCount: number;
+  savedRoomSession: ActiveRoomSession | null;
+  onRejoinSavedRoom: () => void;
+  onDismissSavedRoom: () => void;
   onStartAI: () => void;
   onStartSprint: () => void;
   onStartMarathon: () => void;
@@ -74,6 +78,9 @@ const StartMenu: React.FC<StartMenuProps> = ({
   copiedLink,
   leaderboardStore,
   completedTutorialCount,
+  savedRoomSession,
+  onRejoinSavedRoom,
+  onDismissSavedRoom,
   onStartAI,
   onStartSprint,
   onStartMarathon,
@@ -132,6 +139,38 @@ const StartMenu: React.FC<StartMenuProps> = ({
           </button>
         </div>
       </div>
+
+      {/* REJOIN PREVIOUS ROOM BANNER (if host/guest reloaded or app was killed in background) */}
+      {lobbyView === 'none' && savedRoomSession && (
+        <div className="rejoin-room-banner">
+          <div className="rejoin-info">
+            <IconRefresh size={16} className="rejoin-icon" />
+            <div>
+              <strong>
+                이전 방 ({savedRoomSession.roomCode})에 다시 접속할 수 있어요
+              </strong>
+              <small>
+                {savedRoomSession.role === 'host'
+                  ? '같은 방 코드로 호스트 방을 다시 열어 상대방과 연결합니다'
+                  : '이전에 참가했던 방으로 바로 재접속을 시도합니다'}
+              </small>
+            </div>
+          </div>
+          <div className="rejoin-actions">
+            <button type="button" className="btn-accent blue sm" onClick={onRejoinSavedRoom}>
+              다시 접속
+            </button>
+            <button
+              type="button"
+              className="icon-close-btn sm"
+              onClick={onDismissSavedRoom}
+              aria-label="배너 닫기"
+            >
+              <IconClose size={14} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* MOBILE SEGMENTED NAVIGATION (Fixed position, zero layout shift) */}
       {lobbyView === 'none' && (

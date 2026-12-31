@@ -56,19 +56,23 @@ import {
   markTutorialStepCompleted,
 } from './tutorial';
 import {
+  clearActiveRoomSession,
   confirmPlayerName,
   formatTime,
   getKeyDisplayName,
   isLocalNetworkHost,
+  loadActiveRoomSession,
   loadBindings,
   loadHandling,
   loadPlayerName,
   loadVisualSettings,
   needsPlayerNameSetup,
+  saveActiveRoomSession,
   saveBindings,
   saveHandling,
   savePlayerName,
   saveVisualSettings,
+  type ActiveRoomSession,
   type VisualSettings,
 } from './storage';
 
@@ -163,6 +167,9 @@ function App() {
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [rematchState, setRematchState] = useState<'idle' | 'waiting' | 'opponent_ready'>('idle');
+  const [savedRoomSession, setSavedRoomSession] = useState<ActiveRoomSession | null>(
+    loadActiveRoomSession
+  );
 
   const socketRef = useRef<Socket | null>(null);
   const p2pRef = useRef<TetrisP2PClient | null>(null);
@@ -1365,7 +1372,7 @@ function App() {
     saveVisualSettings(updated);
   };
 
-  const handleCreateRoom = () => {
+  const handleCreateRoom = (reclaimCode?: string) => {
     cleanupNetwork();
     setRemoteError('');
     setLobbyView('create');
@@ -1382,16 +1389,29 @@ function App() {
         setRoomCode(data.room);
         setGameMode('remote');
         setRemoteStatus('waiting');
+        saveActiveRoomSession({ roomCode: data.room, role: 'host', backend: 'socket' });
+        setSavedRoomSession(loadActiveRoomSession());
       });
 
       socket.on('game_start', (data) => {
-        setOpponentName(data.opponentName || 'Opponent');
+        const opp = data.opponentName || 'Opponent';
+        setOpponentName(opp);
         roomRef.current = data.room;
         setRemoteStatus('connected');
+        saveActiveRoomSession({
+          roomCode: data.room,
+          role: 'host',
+          backend: 'socket',
+          opponentName: opp,
+        });
+        setSavedRoomSession(loadActiveRoomSession());
         beginSession('remote');
       });
     } else {
       setIsConnecting(true);
+      if (reclaimCode) {
+        setRoomCode(reclaimCode);
+      }
       const client = new TetrisP2PClient({
         onRoomCreated: (code) => {
           roomRef.current = code;
@@ -1399,11 +1419,21 @@ function App() {
           setIsConnecting(false);
           setGameMode('remote');
           setRemoteStatus('waiting');
+          saveActiveRoomSession({ roomCode: code, role: 'host', backend: 'p2p' });
+          setSavedRoomSession(loadActiveRoomSession());
         },
         onGameStart: (room, oppName) => {
-          setOpponentName(oppName || 'Opponent');
+          const opp = oppName || 'Opponent';
+          setOpponentName(opp);
           roomRef.current = room;
           setRemoteStatus('connected');
+          saveActiveRoomSession({
+            roomCode: room,
+            role: 'host',
+            backend: 'p2p',
+            opponentName: opp,
+          });
+          setSavedRoomSession(loadActiveRoomSession());
           // Immediately exchange leaderboards upon peer connection!
           client.sendLeaderboardSync(leaderboardRef.current);
           beginSession('remote');
@@ -1421,7 +1451,7 @@ function App() {
         },
       });
       p2pRef.current = client;
-      client.createRoom(name);
+      client.createRoom(name, reclaimCode);
     }
   };
 
@@ -1449,10 +1479,18 @@ function App() {
 
     const client = new TetrisP2PClient({
       onGameStart: (room, oppName) => {
-        setOpponentName(oppName || 'Opponent');
+        const opp = oppName || 'Opponent';
+        setOpponentName(opp);
         roomRef.current = room;
         setIsConnecting(false);
         setRemoteStatus('connected');
+        saveActiveRoomSession({
+          roomCode: room,
+          role: 'guest',
+          backend: 'p2p',
+          opponentName: opp,
+        });
+        setSavedRoomSession(loadActiveRoomSession());
         // Immediately exchange leaderboards upon peer connection!
         client.sendLeaderboardSync(leaderboardRef.current);
         beginSession('remote');
@@ -1498,11 +1536,30 @@ function App() {
     socketRef.current.emit('join_room', { name, room: code });
   };
 
+  const handleRejoinSavedRoom = () => {
+    const saved = savedRoomSession;
+    if (!saved) return;
+    if (saved.role === 'host') {
+      handleCreateRoom(saved.roomCode);
+    } else {
+      setLobbyView('join');
+      setRoomCodeInput(saved.roomCode);
+      handleJoinRoomCode(saved.roomCode);
+    }
+  };
+
+  const handleDismissSavedRoom = () => {
+    clearActiveRoomSession();
+    setSavedRoomSession(null);
+  };
+
   const handleReturnToMenu = () => {
     clearInputTimers();
     soundEngine.stopBgm();
     bgFxRef.current?.setDanger(false);
     cleanupNetwork();
+    clearActiveRoomSession();
+    setSavedRoomSession(null);
     playerEngine.reset();
     cpuEngine.reset();
     setIsGameStarted(false);
@@ -1651,6 +1708,9 @@ function App() {
           copiedLink={copiedLink}
           leaderboardStore={leaderboardStore}
           completedTutorialCount={completedTutorialIds.length}
+          savedRoomSession={savedRoomSession}
+          onRejoinSavedRoom={handleRejoinSavedRoom}
+          onDismissSavedRoom={handleDismissSavedRoom}
           onStartAI={() => beginSession('ai')}
           onStartSprint={() => beginSession('sprint')}
           onStartMarathon={() => beginSession('marathon')}
@@ -1661,7 +1721,7 @@ function App() {
             startTutorialStep(firstIncomplete >= 0 ? firstIncomplete : 0);
           }}
           onOpenAttackGuide={() => setIsAttackGuideOpen(true)}
-          onCreateRoom={handleCreateRoom}
+          onCreateRoom={() => handleCreateRoom()}
           onOpenJoin={handleOpenJoin}
           onJoinRoomCode={handleJoinRoomCode}
           onJoinSocketRoom={handleJoinSocketRoom}
