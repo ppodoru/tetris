@@ -320,7 +320,11 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
   ) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const frameRef = useRef<HTMLDivElement>(null);
+    const elapsedSecRef = useRef<number>(elapsedSec);
     const targetCellsRef = useRef<Array<{ x: number; y: number }>>(targetCells ?? []);
+    useEffect(() => {
+      elapsedSecRef.current = elapsedSec;
+    }, [elapsedSec]);
     useEffect(() => {
       targetCellsRef.current = targetCells ?? [];
     }, [targetCells]);
@@ -568,38 +572,108 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
             }
             ctx.stroke();
 
-            // 2.5 Giant background remaining-lines watermark for 40L Sprint
-            if (sprintTarget && !engine.isGameOver) {
-              const rem = Math.max(0, sprintTarget - engine.linesCleared);
-              if (rem > 0) {
-                const isFinal5 = rem <= 5;
-                const isFinal10 = rem <= 10;
-                const pulse = isFinal5 ? 0.5 + 0.5 * Math.sin(now / 150) : 0;
+            // 2.5 Background HUD watermark: 40L remaining lines + live speed-tiered PPS speedometer
+            if (!isCompact && !engine.isGameOver && !livePrompt) {
+              const sec = elapsedSecRef.current;
+              const livePps = sec > 0.4 ? engine.piecesPlaced / sec : 0;
+              const liveApm = sec > 1 ? (engine.attackSent / sec) * 60 : 0;
+              const ppsStr = livePps.toFixed(2);
+
+              // Speedometer color tier: White -> Cyan (1.0+) -> Purple (1.6+) -> Overdrive Gold (2.2+)
+              const ppsColor =
+                livePps >= 2.2
+                  ? 'rgba(255, 214, 0, 0.24)'
+                  : livePps >= 1.6
+                    ? 'rgba(192, 72, 255, 0.2)'
+                    : livePps >= 1.0
+                      ? 'rgba(0, 229, 255, 0.16)'
+                      : 'rgba(255, 255, 255, 0.09)';
+              const ppsLabelColor =
+                livePps >= 2.2
+                  ? 'rgba(255, 224, 102, 0.5)'
+                  : livePps >= 1.6
+                    ? 'rgba(218, 150, 255, 0.42)'
+                    : livePps >= 1.0
+                      ? 'rgba(0, 229, 255, 0.36)'
+                      : 'rgba(180, 200, 240, 0.22)';
+              const ppsGlow =
+                livePps >= 2.2
+                  ? 'rgba(255, 195, 0, 0.5)'
+                  : livePps >= 1.6
+                    ? 'rgba(192, 72, 255, 0.4)'
+                    : livePps >= 1.0
+                      ? 'rgba(0, 229, 255, 0.32)'
+                      : 'transparent';
+
+              if (sprintTarget) {
+                const rem = Math.max(0, sprintTarget - engine.linesCleared);
+                if (rem > 0) {
+                  const isFinal5 = rem <= 5;
+                  const isFinal10 = rem <= 10;
+                  const pulse = isFinal5 ? 0.5 + 0.5 * Math.sin(now / 150) : 0;
+                  ctx.save();
+                  ctx.textAlign = 'center';
+                  ctx.textBaseline = 'middle';
+                  ctx.font = `900 ${isFinal5 ? 142 : isFinal10 ? 124 : 108}px ui-monospace, 'Cascadia Code', sans-serif`;
+                  if (isFinal5) {
+                    ctx.fillStyle = `rgba(255, 214, 0, ${0.18 + pulse * 0.14})`;
+                    ctx.shadowColor = 'rgba(255, 190, 0, 0.55)';
+                    ctx.shadowBlur = 24;
+                  } else if (isFinal10) {
+                    ctx.fillStyle = 'rgba(0, 229, 255, 0.17)';
+                    ctx.shadowColor = 'rgba(0, 229, 255, 0.35)';
+                    ctx.shadowBlur = 16;
+                  } else {
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+                  }
+                  ctx.fillText(String(rem), logicalW / 2, logicalH * 0.4);
+
+                  ctx.font = `800 12px system-ui, sans-serif`;
+                  ctx.shadowBlur = 0;
+                  ctx.fillStyle = isFinal5
+                    ? `rgba(255, 224, 102, ${0.55 + pulse * 0.35})`
+                    : isFinal10
+                      ? 'rgba(0, 229, 255, 0.45)'
+                      : 'rgba(180, 200, 240, 0.24)';
+                  ctx.fillText(isFinal5 ? 'FINAL LINES!' : 'LINES LEFT', logicalW / 2, logicalH * 0.4 + 62);
+
+                  // Live PPS speedometer right underneath in 40L Sprint
+                  if (sec > 0.4) {
+                    ctx.font = `900 34px ui-monospace, 'Cascadia Code', sans-serif`;
+                    ctx.fillStyle = ppsColor;
+                    ctx.shadowColor = ppsGlow;
+                    ctx.shadowBlur = livePps >= 1.0 ? 14 : 0;
+                    ctx.fillText(ppsStr, logicalW / 2, logicalH * 0.62);
+
+                    ctx.font = `800 11px system-ui, sans-serif`;
+                    ctx.shadowBlur = 0;
+                    ctx.fillStyle = ppsLabelColor;
+                    ctx.fillText('PPS', logicalW / 2, logicalH * 0.62 + 24);
+                  }
+                  ctx.restore();
+                }
+              } else if (sec > 0.4) {
+                // Battle & Marathon: big centered live PPS speedometer (+ APM in battle)
                 ctx.save();
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                ctx.font = `900 ${isFinal5 ? 148 : isFinal10 ? 130 : 112}px ui-monospace, 'Cascadia Code', sans-serif`;
-                if (isFinal5) {
-                  ctx.fillStyle = `rgba(255, 214, 0, ${0.18 + pulse * 0.14})`;
-                  ctx.shadowColor = 'rgba(255, 190, 0, 0.55)';
-                  ctx.shadowBlur = 24;
-                } else if (isFinal10) {
-                  ctx.fillStyle = 'rgba(0, 229, 255, 0.17)';
-                  ctx.shadowColor = 'rgba(0, 229, 255, 0.35)';
-                  ctx.shadowBlur = 16;
-                } else {
-                  ctx.fillStyle = 'rgba(255, 255, 255, 0.075)';
-                }
-                ctx.fillText(String(rem), logicalW / 2, logicalH * 0.44);
+                ctx.font = `900 62px ui-monospace, 'Cascadia Code', sans-serif`;
+                ctx.fillStyle = ppsColor;
+                ctx.shadowColor = ppsGlow;
+                ctx.shadowBlur = livePps >= 1.0 ? 18 : 0;
+                ctx.fillText(ppsStr, logicalW / 2, logicalH * 0.44);
 
                 ctx.font = `800 13px system-ui, sans-serif`;
                 ctx.shadowBlur = 0;
-                ctx.fillStyle = isFinal5
-                  ? `rgba(255, 224, 102, ${0.55 + pulse * 0.35})`
-                  : isFinal10
-                    ? 'rgba(0, 229, 255, 0.45)'
-                    : 'rgba(180, 200, 240, 0.24)';
-                ctx.fillText(isFinal5 ? 'FINAL LINES!' : 'LINES LEFT', logicalW / 2, logicalH * 0.44 + 66);
+                ctx.fillStyle = ppsLabelColor;
+                ctx.fillText('PPS', logicalW / 2, logicalH * 0.44 + 40);
+
+                if (isBattle && liveApm >= 1) {
+                  ctx.font = `800 20px ui-monospace, 'Cascadia Code', sans-serif`;
+                  ctx.fillStyle =
+                    liveApm >= 40 ? 'rgba(255, 80, 120, 0.28)' : 'rgba(255, 255, 255, 0.1)';
+                  ctx.fillText(`${liveApm.toFixed(1)} APM`, logicalW / 2, logicalH * 0.44 + 68);
+                }
                 ctx.restore();
               }
             }
@@ -779,7 +853,7 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
 
       animationFrameId = requestAnimationFrame(render);
       return () => cancelAnimationFrame(animationFrameId);
-    }, [engine, sprintTarget]);
+    }, [engine, sprintTarget, isCompact, isBattle, livePrompt]);
 
     const pendingGarbage = engine.getTotalPendingGarbage();
     const pps = elapsedSec > 0.5 ? (engine.piecesPlaced / elapsedSec).toFixed(2) : '0.00';
