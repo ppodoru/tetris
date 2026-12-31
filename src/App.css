@@ -552,6 +552,11 @@
   transition: border-color 0.25s, box-shadow 0.25s;
 }
 
+.sprint-side-meter.purple-meter .sprint-side-fill {
+  background: linear-gradient(180deg, #ff55b8, #c048ff, #6b38ff);
+  box-shadow: 0 0 12px rgba(192, 72, 255, 0.7);
+}
+
 .sprint-side-meter.finale-10 {
   border-color: rgba(192, 72, 255, 0.78);
   box-shadow: 0 0 16px rgba(192, 72, 255, 0.35);
@@ -1337,6 +1342,14 @@ kbd {
   color: #d68fff;
 }
 
+.banner-kicker.pink {
+  color: #ff6fa8;
+}
+
+.banner-kicker.gold {
+  color: var(--accent-gold);
+}
+
 .live-dot-pill {
   display: inline-flex;
   align-items: center;
@@ -1609,7 +1622,7 @@ kbd {
 .mode-grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 10px;
   flex: 1;
 }
 
@@ -1617,14 +1630,14 @@ kbd {
   position: relative;
   overflow: hidden;
   text-align: left;
-  padding: 18px 20px;
-  border-radius: 16px;
+  padding: 13px 16px;
+  border-radius: 15px;
   backdrop-filter: blur(12px);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 5px;
+  gap: 3px;
   transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
@@ -1636,6 +1649,16 @@ kbd {
 .arcade-tile.marathon {
   background: linear-gradient(145deg, rgba(192, 72, 255, 0.16), rgba(11, 18, 38, 0.88));
   border: 1px solid rgba(192, 72, 255, 0.34);
+}
+
+.arcade-tile.tspin-rush {
+  background: linear-gradient(145deg, rgba(255, 51, 128, 0.16), rgba(11, 18, 38, 0.88));
+  border: 1px solid rgba(255, 85, 150, 0.36);
+}
+
+.arcade-tile.tspin-free {
+  background: linear-gradient(145deg, rgba(255, 195, 0, 0.15), rgba(11, 18, 38, 0.88));
+  border: 1px solid rgba(255, 214, 0, 0.34);
 }
 
 .arcade-tile:hover {
@@ -1650,6 +1673,16 @@ kbd {
 .arcade-tile.marathon:hover {
   border-color: var(--accent-purple);
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.42), 0 0 26px rgba(192, 72, 255, 0.24);
+}
+
+.arcade-tile.tspin-rush:hover {
+  border-color: #ff5599;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.42), 0 0 26px rgba(255, 64, 140, 0.28);
+}
+
+.arcade-tile.tspin-free:hover {
+  border-color: var(--accent-gold);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.42), 0 0 26px rgba(255, 214, 0, 0.24);
 }
 
 .tile-watermark {
@@ -1779,12 +1812,45 @@ kbd {
 
 .lb-tabs {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 3px;
   background: rgba(255, 255, 255, 0.04);
   padding: 4px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.lb-tspin-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lb-sub-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  padding: 3px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.lb-sub-tab {
+  padding: 5px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  transition: background 0.15s, color 0.15s;
+}
+
+.lb-sub-tab.active {
+  background: rgba(192, 72, 255, 0.24);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(192, 72, 255, 0.45);
 }
 
 .lb-tab {
@@ -4445,8 +4511,17 @@ kbd {
     padding: 14px 12px;
   }
 
+  .lb-tab {
+    gap: 2px;
+    padding: 5px 2px;
+  }
+
+  .lb-tab svg {
+    display: none;
+  }
+
   .lb-tab span {
-    font-size: 0.68rem;
+    font-size: 0.66rem;
   }
 
   .glass-modal {

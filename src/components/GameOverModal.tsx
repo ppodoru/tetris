@@ -6,6 +6,8 @@ import {
   computeBattleRankings,
   computeMarathonRankings,
   computeSprintRankings,
+  computeTSpinFreeRankings,
+  computeTSpinRushRankings,
   type LeaderboardStore,
 } from '../leaderboard';
 import { formatTime } from '../storage';
@@ -22,6 +24,9 @@ interface GameOverModalProps {
   elapsedSec: number;
   isNewRecord: boolean;
   rematchState: 'idle' | 'waiting' | 'opponent_ready';
+  rushSolved?: number;
+  rushMistakes?: number;
+  freeTspins?: number;
   shortcutsEnabled?: boolean;
   onRestart: () => void;
   onReturnToMenu: () => void;
@@ -147,6 +152,24 @@ function computeGrade(
     return { grade: 'C', tier: 'c' };
   }
 
+  if (gameMode === 'tspin-rush') {
+    if (!didWin) return { grade: 'C', tier: 'c' };
+    if (elapsedSec <= 26) return { grade: 'S+', tier: 's-plus' };
+    if (elapsedSec <= 38) return { grade: 'S', tier: 's' };
+    if (elapsedSec <= 55) return { grade: 'A', tier: 'a' };
+    if (elapsedSec <= 80) return { grade: 'B', tier: 'b' };
+    return { grade: 'C', tier: 'c' };
+  }
+
+  if (gameMode === 'tspin-free') {
+    if (!didWin) return { grade: 'C', tier: 'c' };
+    if (elapsedSec <= 65) return { grade: 'S+', tier: 's-plus' };
+    if (elapsedSec <= 95) return { grade: 'S', tier: 's' };
+    if (elapsedSec <= 140) return { grade: 'A', tier: 'a' };
+    if (elapsedSec <= 200) return { grade: 'B', tier: 'b' };
+    return { grade: 'C', tier: 'c' };
+  }
+
   if (gameMode === 'marathon') {
     if (score >= 80000) return { grade: 'S+', tier: 's-plus' };
     if (score >= 45000) return { grade: 'S', tier: 's' };
@@ -175,6 +198,9 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
   elapsedSec,
   isNewRecord,
   rematchState,
+  rushSolved = 0,
+  rushMistakes = 0,
+  freeTspins = 0,
   shortcutsEnabled = true,
   onRestart,
   onReturnToMenu,
@@ -209,10 +235,16 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [shortcutsEnabled, isOpponentDisconnected, gameMode, rematchState, onRestart, onReturnToMenu]);
-  const isSolo = gameMode === 'sprint' || gameMode === 'marathon';
-  const isSprintClear = gameMode === 'sprint' && playerEngine.isVictory;
+  const isSolo =
+    gameMode === 'sprint' ||
+    gameMode === 'marathon' ||
+    gameMode === 'tspin-rush' ||
+    gameMode === 'tspin-free';
+  const isGoalClear =
+    (gameMode === 'sprint' || gameMode === 'tspin-rush' || gameMode === 'tspin-free') &&
+    playerEngine.isVictory;
   const didPlayerWin =
-    isSprintClear ||
+    isGoalClear ||
     (!isSolo && !playerEngine.isGameOver && (cpuEngine.isGameOver || isOpponentDisconnected));
 
   let headline = 'GAME OVER';
@@ -220,13 +252,31 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
   let statusClass: 'win' | 'lose' | 'neutral' = 'lose';
 
   if (gameMode === 'sprint') {
-    if (isSprintClear) {
+    if (isGoalClear) {
       headline = '40L CLEAR!';
       subline = `완료 시간 ${formatTime(elapsedSec)}`;
       statusClass = 'win';
     } else {
       headline = 'TOP OUT';
       subline = `${playerEngine.linesCleared} / 40 라인 달성`;
+    }
+  } else if (gameMode === 'tspin-rush') {
+    if (isGoalClear) {
+      headline = 'T-SPIN RUSH CLEAR!';
+      subline = `10문제 완주 ${formatTime(elapsedSec)} · 실수 ${rushMistakes}회`;
+      statusClass = 'win';
+    } else {
+      headline = 'RUSH FAILED';
+      subline = `${rushSolved} / 10 문제 해결`;
+    }
+  } else if (gameMode === 'tspin-free') {
+    if (isGoalClear) {
+      headline = 'T-SPIN 10 CLEAR!';
+      subline = `자유 보드 T-Spin 10회 · ${formatTime(elapsedSec)}`;
+      statusClass = 'win';
+    } else {
+      headline = 'TOP OUT';
+      subline = `${freeTspins} / 10 T-Spin 달성`;
     }
   } else if (gameMode === 'marathon') {
     headline = 'MARATHON FINISH';
@@ -331,6 +381,24 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
         name: e.name,
         primary: formatTime(e.bestSprintSec),
         secondary: `${e.sprintPps.toFixed(2)} PPS`,
+        isMe: e.name === cleanName,
+      }));
+    } else if (gameMode === 'tspin-rush') {
+      title = 'T-SPIN 10 RUSH RANKING';
+      rows = computeTSpinRushRankings(leaderboardStore).map((e, i) => ({
+        rank: i + 1,
+        name: e.name,
+        primary: formatTime(e.bestSec),
+        secondary: e.mistakes === 0 ? 'NO MISS' : `실수 ${e.mistakes}회`,
+        isMe: e.name === cleanName,
+      }));
+    } else if (gameMode === 'tspin-free') {
+      title = 'T-SPIN 10 FREE RANKING';
+      rows = computeTSpinFreeRankings(leaderboardStore).map((e, i) => ({
+        rank: i + 1,
+        name: e.name,
+        primary: formatTime(e.bestSec),
+        secondary: `${e.pps.toFixed(2)} PPS`,
         isMe: e.name === cleanName,
       }));
     } else if (gameMode === 'marathon') {

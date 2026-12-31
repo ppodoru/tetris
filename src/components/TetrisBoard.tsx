@@ -18,6 +18,14 @@ interface MobileOpponentInfo {
   title: string;
 }
 
+export interface BoardGoalProgress {
+  current: number;
+  target: number;
+  unitLabel: string;
+  finalLabel: string;
+  accent?: 'cyan' | 'purple';
+}
+
 interface TetrisBoardProps {
   engine: TetrisEngine;
   title: string;
@@ -25,6 +33,7 @@ interface TetrisBoardProps {
   isBattle: boolean;
   elapsedSec: number;
   sprintTarget?: number;
+  goalProgress?: BoardGoalProgress;
   isCompact?: boolean;
   countdown?: number | null;
   mobileOpponent?: MobileOpponentInfo;
@@ -310,6 +319,7 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
       isBattle,
       elapsedSec,
       sprintTarget,
+      goalProgress,
       isCompact = false,
       countdown,
       mobileOpponent,
@@ -323,10 +333,14 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const frameRef = useRef<HTMLDivElement>(null);
     const elapsedSecRef = useRef<number>(elapsedSec);
+    const goalProgressRef = useRef<BoardGoalProgress | undefined>(goalProgress);
     const targetCellsRef = useRef<Array<{ x: number; y: number }>>(targetCells ?? []);
     useEffect(() => {
       elapsedSecRef.current = elapsedSec;
     }, [elapsedSec]);
+    useEffect(() => {
+      goalProgressRef.current = goalProgress;
+    }, [goalProgress]);
     useEffect(() => {
       targetCellsRef.current = targetCells ?? [];
     }, [targetCells]);
@@ -607,12 +621,38 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
                       ? 'rgba(0, 229, 255, 0.32)'
                       : 'transparent';
 
-              if (sprintTarget) {
-                const rem = Math.max(0, sprintTarget - engine.linesCleared);
+              const activeGoal =
+                goalProgressRef.current ??
+                (sprintTarget
+                  ? {
+                      current: engine.linesCleared,
+                      target: sprintTarget,
+                      unitLabel: 'LINES LEFT',
+                      finalLabel: 'FINAL LINES!',
+                      accent: 'cyan' as const,
+                    }
+                  : undefined);
+
+              if (activeGoal) {
+                const rem = Math.max(0, activeGoal.target - activeGoal.current);
                 if (rem > 0) {
-                  const isFinal5 = rem <= 5;
-                  const isFinal10 = rem <= 10;
+                  const finalThreshold = activeGoal.target <= 10 ? 3 : 5;
+                  const hotThreshold = activeGoal.target <= 10 ? 5 : 10;
+                  const isFinal5 = rem <= finalThreshold;
+                  const isFinal10 = rem <= hotThreshold;
                   const pulse = isFinal5 ? 0.5 + 0.5 * Math.sin(now / 150) : 0;
+                  const hotRgba =
+                    activeGoal.accent === 'purple'
+                      ? 'rgba(210, 110, 255, 0.2)'
+                      : 'rgba(0, 229, 255, 0.17)';
+                  const hotGlow =
+                    activeGoal.accent === 'purple'
+                      ? 'rgba(192, 72, 255, 0.4)'
+                      : 'rgba(0, 229, 255, 0.35)';
+                  const hotLabel =
+                    activeGoal.accent === 'purple'
+                      ? 'rgba(225, 160, 255, 0.52)'
+                      : 'rgba(0, 229, 255, 0.45)';
                   ctx.save();
                   ctx.textAlign = 'center';
                   ctx.textBaseline = 'middle';
@@ -622,8 +662,8 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
                     ctx.shadowColor = 'rgba(255, 190, 0, 0.55)';
                     ctx.shadowBlur = 24;
                   } else if (isFinal10) {
-                    ctx.fillStyle = 'rgba(0, 229, 255, 0.17)';
-                    ctx.shadowColor = 'rgba(0, 229, 255, 0.35)';
+                    ctx.fillStyle = hotRgba;
+                    ctx.shadowColor = hotGlow;
                     ctx.shadowBlur = 16;
                   } else {
                     ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
@@ -635,12 +675,16 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
                   ctx.fillStyle = isFinal5
                     ? `rgba(255, 224, 102, ${0.55 + pulse * 0.35})`
                     : isFinal10
-                      ? 'rgba(0, 229, 255, 0.45)'
+                      ? hotLabel
                       : 'rgba(180, 200, 240, 0.24)';
-                  ctx.fillText(isFinal5 ? 'FINAL LINES!' : 'LINES LEFT', logicalW / 2, logicalH * 0.4 + 62);
+                  ctx.fillText(
+                    isFinal5 ? activeGoal.finalLabel : activeGoal.unitLabel,
+                    logicalW / 2,
+                    logicalH * 0.4 + 62
+                  );
 
-                  // Live PPS speedometer right underneath in 40L Sprint
-                  if (sec > 0.4) {
+                  // Live PPS speedometer right underneath in timed goal modes
+                  if (sec > 0.4 && livePps > 0) {
                     ctx.font = `900 34px ui-monospace, 'Cascadia Code', sans-serif`;
                     ctx.fillStyle = ppsColor;
                     ctx.shadowColor = ppsGlow;
@@ -862,13 +906,31 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
     const apm = elapsedSec > 1 ? ((engine.attackSent / elapsedSec) * 60).toFixed(1) : '0.0';
     const isDanger = engine.isDangerState() && !engine.isGameOver;
 
-    const sprintRemaining = sprintTarget ? Math.max(0, sprintTarget - engine.linesCleared) : null;
-    const isSprintFinal10 = sprintRemaining !== null && sprintRemaining <= 10 && sprintRemaining > 0;
-    const isSprintFinal5 = sprintRemaining !== null && sprintRemaining <= 5 && sprintRemaining > 0;
+    const resolvedGoal: BoardGoalProgress | null =
+      goalProgress ??
+      (sprintTarget
+        ? {
+            current: engine.linesCleared,
+            target: sprintTarget,
+            unitLabel: 'LINES LEFT',
+            finalLabel: 'FINAL LINES!',
+            accent: 'cyan',
+          }
+        : null);
 
-    // Progress bar: Sprint lines or Marathon/Battle level EXP
-    const progressPct = sprintTarget
-      ? Math.min(100, (engine.linesCleared / sprintTarget) * 100)
+    const sprintRemaining = resolvedGoal
+      ? Math.max(0, resolvedGoal.target - resolvedGoal.current)
+      : null;
+    const finalCut = resolvedGoal && resolvedGoal.target <= 10 ? 3 : 5;
+    const hotCut = resolvedGoal && resolvedGoal.target <= 10 ? 5 : 10;
+    const isSprintFinal10 =
+      sprintRemaining !== null && sprintRemaining <= hotCut && sprintRemaining > 0;
+    const isSprintFinal5 =
+      sprintRemaining !== null && sprintRemaining <= finalCut && sprintRemaining > 0;
+
+    // Progress bar: Goal target (40L / T-Spin Rush / T-Spin 10) or Marathon/Battle level EXP
+    const progressPct = resolvedGoal
+      ? Math.min(100, (resolvedGoal.current / resolvedGoal.target) * 100)
       : ((engine.linesCleared % 10) / 10) * 100;
 
     return (
@@ -899,20 +961,26 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
                 <span className="stat-value accent">{engine.score.toLocaleString()}</span>
               </div>
               <div className="stat-item">
-                <span className="stat-label">{sprintTarget ? 'GOAL' : 'LEVEL'}</span>
+                <span className="stat-label">{resolvedGoal ? 'GOAL' : 'LEVEL'}</span>
                 <span className="stat-value">
-                  {sprintTarget
-                    ? `${Math.min(engine.linesCleared, sprintTarget)} / ${sprintTarget}`
+                  {resolvedGoal
+                    ? `${Math.min(resolvedGoal.current, resolvedGoal.target)} / ${resolvedGoal.target}`
                     : engine.level}
                 </span>
               </div>
               <div className="mini-progress-track">
                 <div
-                  className={`mini-progress-fill ${sprintTarget ? 'sprint' : ''}`}
+                  className={`mini-progress-fill ${
+                    resolvedGoal
+                      ? resolvedGoal.accent === 'purple'
+                        ? 'adv'
+                        : 'sprint'
+                      : ''
+                  }`}
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
-              {!sprintTarget && (
+              {!resolvedGoal && (
                 <div className="stat-item">
                   <span className="stat-label">LINES</span>
                   <span className="stat-value">{engine.linesCleared}</span>
@@ -956,18 +1024,19 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
               </div>
             )}
 
-            {!isBattle && sprintTarget && sprintRemaining !== null && (
+            {!isBattle && resolvedGoal && sprintRemaining !== null && (
               <div
                 className={`sprint-side-meter ${
+                  resolvedGoal.accent === 'purple' ? 'purple-meter' : ''
+                } ${
                   isSprintFinal5 ? 'finale-5' : isSprintFinal10 ? 'finale-10' : ''
                 }`}
-                title={`40L Progress: ${engine.linesCleared} / ${sprintTarget}`}
+                title={`Goal Progress: ${resolvedGoal.current} / ${resolvedGoal.target}`}
               >
                 <div
                   className="sprint-side-fill"
                   style={{ height: `${progressPct}%` }}
                 />
-                {/* 10 / 20 / 30 line horizontal divider ticks */}
                 <span className="sprint-side-tick" style={{ bottom: '25%' }} />
                 <span className="sprint-side-tick" style={{ bottom: '50%' }} />
                 <span className="sprint-side-tick" style={{ bottom: '75%' }} />
@@ -1055,10 +1124,10 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
                 <span className="stat-value accent">{engine.score.toLocaleString()}</span>
               </div>
               <div className="stat-item">
-                <span className="stat-label">{sprintTarget ? 'GOAL' : 'LINES'}</span>
+                <span className="stat-label">{resolvedGoal ? 'GOAL' : 'LINES'}</span>
                 <span className="stat-value">
-                  {sprintTarget
-                    ? `${Math.min(engine.linesCleared, sprintTarget)}/${sprintTarget}`
+                  {resolvedGoal
+                    ? `${Math.min(resolvedGoal.current, resolvedGoal.target)}/${resolvedGoal.target}`
                     : engine.linesCleared}
                 </span>
               </div>

@@ -39,6 +39,12 @@ export interface PlayerSoloRecord {
   aiBestApm: number;
   aiBestScore: number;
   aiAt: number | null;
+  bestTspinRushSec: number | null;
+  tspinRushMistakes: number;
+  tspinRushAt: number | null;
+  bestTspinFreeSec: number | null;
+  tspinFreePps: number;
+  tspinFreeAt: number | null;
 }
 
 export interface LegacyBattleRecord {
@@ -87,6 +93,20 @@ export interface AIRankingEntry {
   achievedAt: number;
 }
 
+export interface TSpinRushRankingEntry {
+  name: string;
+  bestSec: number;
+  mistakes: number;
+  achievedAt: number;
+}
+
+export interface TSpinFreeRankingEntry {
+  name: string;
+  bestSec: number;
+  pps: number;
+  achievedAt: number;
+}
+
 export interface MergeSummary {
   merged: LeaderboardStore;
   addedMatches: number;
@@ -125,6 +145,12 @@ function emptySolo(name: string): PlayerSoloRecord {
     aiBestApm: 0,
     aiBestScore: 0,
     aiAt: null,
+    bestTspinRushSec: null,
+    tspinRushMistakes: 0,
+    tspinRushAt: null,
+    bestTspinFreeSec: null,
+    tspinFreePps: 0,
+    tspinFreeAt: null,
   };
 }
 
@@ -182,6 +208,18 @@ export function normalizeStore(raw: unknown): LeaderboardStore {
           aiBestApm: Math.max(0, Number(s?.aiBestApm) || 0),
           aiBestScore: Math.max(0, Number(s?.aiBestScore) || 0),
           aiAt: typeof s?.aiAt === 'number' ? s.aiAt : null,
+          bestTspinRushSec:
+            typeof s?.bestTspinRushSec === 'number' && s.bestTspinRushSec > 0
+              ? s.bestTspinRushSec
+              : null,
+          tspinRushMistakes: Math.max(0, Number(s?.tspinRushMistakes) || 0),
+          tspinRushAt: typeof s?.tspinRushAt === 'number' ? s.tspinRushAt : null,
+          bestTspinFreeSec:
+            typeof s?.bestTspinFreeSec === 'number' && s.bestTspinFreeSec > 0
+              ? s.bestTspinFreeSec
+              : null,
+          tspinFreePps: Math.max(0, Number(s?.tspinFreePps) || 0),
+          tspinFreeAt: typeof s?.tspinFreeAt === 'number' ? s.tspinFreeAt : null,
         };
       }
     }
@@ -298,6 +336,26 @@ export function mergeLeaderboardStores(
 
     if (inc.aiBestScore > cur.aiBestScore) {
       next.aiBestScore = inc.aiBestScore;
+      changed = true;
+    }
+
+    if (
+      inc.bestTspinRushSec !== null &&
+      (cur.bestTspinRushSec === null || inc.bestTspinRushSec < cur.bestTspinRushSec)
+    ) {
+      next.bestTspinRushSec = inc.bestTspinRushSec;
+      next.tspinRushMistakes = inc.tspinRushMistakes;
+      next.tspinRushAt = inc.tspinRushAt;
+      changed = true;
+    }
+
+    if (
+      inc.bestTspinFreeSec !== null &&
+      (cur.bestTspinFreeSec === null || inc.bestTspinFreeSec < cur.bestTspinFreeSec)
+    ) {
+      next.bestTspinFreeSec = inc.bestTspinFreeSec;
+      next.tspinFreePps = inc.tspinFreePps;
+      next.tspinFreeAt = inc.tspinFreeAt;
       changed = true;
     }
 
@@ -513,6 +571,72 @@ export function recordAIVictory(
   return { store: next, isNewRecord };
 }
 
+export function recordTSpinRushAchievement(
+  store: LeaderboardStore,
+  playerName: string,
+  timeSec: number,
+  mistakes: number
+): { store: LeaderboardStore; isNewRecord: boolean } {
+  const name = sanitizeName(playerName) || 'Player';
+  const cur = store.solo[name] ?? emptySolo(name);
+  const isNewRecord = cur.bestTspinRushSec === null || timeSec < cur.bestTspinRushSec;
+
+  if (!isNewRecord) {
+    return { store, isNewRecord: false };
+  }
+
+  const now = Date.now();
+  const next: LeaderboardStore = {
+    ...store,
+    solo: {
+      ...store.solo,
+      [name]: {
+        ...cur,
+        name,
+        updatedAt: now,
+        bestTspinRushSec: Number(timeSec.toFixed(2)),
+        tspinRushMistakes: Math.max(0, mistakes),
+        tspinRushAt: now,
+      },
+    },
+  };
+  saveLeaderboardStore(next);
+  return { store: next, isNewRecord: true };
+}
+
+export function recordTSpinFreeAchievement(
+  store: LeaderboardStore,
+  playerName: string,
+  timeSec: number,
+  pps: number
+): { store: LeaderboardStore; isNewRecord: boolean } {
+  const name = sanitizeName(playerName) || 'Player';
+  const cur = store.solo[name] ?? emptySolo(name);
+  const isNewRecord = cur.bestTspinFreeSec === null || timeSec < cur.bestTspinFreeSec;
+
+  if (!isNewRecord) {
+    return { store, isNewRecord: false };
+  }
+
+  const now = Date.now();
+  const next: LeaderboardStore = {
+    ...store,
+    solo: {
+      ...store.solo,
+      [name]: {
+        ...cur,
+        name,
+        updatedAt: now,
+        bestTspinFreeSec: Number(timeSec.toFixed(2)),
+        tspinFreePps: Number(pps.toFixed(2)),
+        tspinFreeAt: now,
+      },
+    },
+  };
+  saveLeaderboardStore(next);
+  return { store: next, isNewRecord: true };
+}
+
 // Compute ELO-rated 1v1 rankings deterministically from merged matches + legacy totals
 export function computeBattleRankings(store: LeaderboardStore): BattleRankingEntry[] {
   const map = new Map<
@@ -614,6 +738,30 @@ export function computeAIRankings(store: LeaderboardStore): AIRankingEntry[] {
         b.aiWins - a.aiWins ||
         b.bestApm - a.bestApm
     );
+}
+
+export function computeTSpinRushRankings(store: LeaderboardStore): TSpinRushRankingEntry[] {
+  return Object.values(store.solo)
+    .filter((s) => s.bestTspinRushSec !== null && s.bestTspinRushSec > 0)
+    .map((s) => ({
+      name: s.name,
+      bestSec: s.bestTspinRushSec!,
+      mistakes: s.tspinRushMistakes,
+      achievedAt: s.tspinRushAt || s.updatedAt,
+    }))
+    .sort((a, b) => a.bestSec - b.bestSec);
+}
+
+export function computeTSpinFreeRankings(store: LeaderboardStore): TSpinFreeRankingEntry[] {
+  return Object.values(store.solo)
+    .filter((s) => s.bestTspinFreeSec !== null && s.bestTspinFreeSec > 0)
+    .map((s) => ({
+      name: s.name,
+      bestSec: s.bestTspinFreeSec!,
+      pps: s.tspinFreePps,
+      achievedAt: s.tspinFreeAt || s.updatedAt,
+    }))
+    .sort((a, b) => a.bestSec - b.bestSec);
 }
 
 export function getRecentMatches(store: LeaderboardStore, limit = 25): MatchRecord[] {

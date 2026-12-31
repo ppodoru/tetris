@@ -3,10 +3,20 @@ export const ROWS = 20;
 export const BLOCK_SIZE = 30;
 
 export type PieceType = 'I' | 'J' | 'L' | 'O' | 'S' | 'T' | 'Z';
-export type GameMode = 'menu' | 'ai' | 'remote' | 'sprint' | 'marathon' | 'tutorial';
+export type GameMode =
+  | 'menu'
+  | 'ai'
+  | 'remote'
+  | 'sprint'
+  | 'marathon'
+  | 'tutorial'
+  | 'tspin-rush'
+  | 'tspin-free';
 export type AIDifficulty = 'easy' | 'normal' | 'hard' | 'master';
 
 export const SPRINT_TARGET_LINES = 40;
+export const TSPIN_RUSH_TARGET = 10;
+export const TSPIN_FREE_TARGET = 10;
 
 export const COLORS: Record<PieceType, string> = {
   I: '#00e5ff',

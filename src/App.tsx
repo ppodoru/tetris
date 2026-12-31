@@ -33,6 +33,8 @@ import {
   AI_DIFFICULTIES,
   COLORS,
   SPRINT_TARGET_LINES,
+  TSPIN_FREE_TARGET,
+  TSPIN_RUSH_TARGET,
   getGravityMs,
   type AIDifficulty,
   type AudioSettings,
@@ -51,6 +53,8 @@ import {
   recordBattleMatch,
   recordMarathonAchievement,
   recordSprintAchievement,
+  recordTSpinFreeAchievement,
+  recordTSpinRushAchievement,
   saveLeaderboardStore,
   type LeaderboardStore,
   type MatchRecord,
@@ -59,6 +63,7 @@ import {
   ADVANCED_TUTORIAL_STEPS,
   BASIC_TUTORIAL_STEPS,
   generateDrillScenario,
+  generateRushWaveScenario,
   getStepsForTrack,
   loadCompletedTutorialIds,
   loadDrillStats,
@@ -190,6 +195,19 @@ function App() {
     (scenario?: DrillScenario, resetStreak?: boolean, overrideFilter?: DrillFilter) => void
   >(() => {});
 
+  // T-Spin 10 Rush & Free-Build T-Spin 10 state
+  const [rushSolved, setRushSolved] = useState(0);
+  const [rushMistakes, setRushMistakes] = useState(0);
+  const [rushScenario, setRushScenario] = useState<DrillScenario | null>(null);
+  const [freeTspins, setFreeTspins] = useState(0);
+  const rushSolvedRef = useRef(0);
+  const rushMistakesRef = useRef(0);
+  const rushPenaltySecRef = useRef(0);
+  const rushScenarioRef = useRef<DrillScenario | null>(null);
+  const rushBusyRef = useRef(false);
+  const rushTimerRef = useRef<number | null>(null);
+  const freeTspinsRef = useRef(0);
+
   // Networking & lobby state
   const [opponentName, setOpponentName] = useState('');
   const [remoteStatus, setRemoteStatus] = useState<'disconnected' | 'waiting' | 'connected'>('disconnected');
@@ -301,9 +319,20 @@ function App() {
     }
   }, []);
 
+  const clearRushTimer = useCallback(() => {
+    if (rushTimerRef.current !== null) {
+      window.clearTimeout(rushTimerRef.current);
+      rushTimerRef.current = null;
+    }
+    rushBusyRef.current = false;
+  }, []);
+
   useEffect(() => {
-    return () => clearDrillAutoNext();
-  }, [clearDrillAutoNext]);
+    return () => {
+      clearDrillAutoNext();
+      clearRushTimer();
+    };
+  }, [clearDrillAutoNext, clearRushTimer]);
 
   const showToast = useCallback((message: string) => {
     if (toastTimerRef.current !== null) {
@@ -413,12 +442,18 @@ function App() {
 
   const getCurrentElapsedSec = useCallback(() => {
     if (startTimeRef.current === null) return 0;
-    return Math.max(0.01, (performance.now() - startTimeRef.current - pausedAccumRef.current) / 1000);
+    const base = Math.max(
+      0.01,
+      (performance.now() - startTimeRef.current - pausedAccumRef.current) / 1000
+    );
+    return gameModeRef.current === 'tspin-rush' ? base + rushPenaltySecRef.current : base;
   }, []);
 
   // Begin or restart a match cleanly with 3-2-1-GO countdown
   const beginSession = useCallback(
     (mode: GameMode) => {
+      clearDrillAutoNext();
+      clearRushTimer();
       clearInputTimers();
       playerEngine.reset();
       cpuEngine.reset();
@@ -434,6 +469,30 @@ function App() {
       pausedAccumRef.current = 0;
       pauseStartedRef.current = null;
 
+      rushSolvedRef.current = 0;
+      rushMistakesRef.current = 0;
+      rushPenaltySecRef.current = 0;
+      rushBusyRef.current = false;
+      freeTspinsRef.current = 0;
+      setRushSolved(0);
+      setRushMistakes(0);
+      setFreeTspins(0);
+
+      if (mode === 'tspin-rush') {
+        const first = generateRushWaveScenario(0);
+        rushScenarioRef.current = first;
+        setRushScenario(first);
+        playerEngine.loadScenario({
+          grid: first.buildGrid(),
+          queue: first.queue,
+          holdPiece: first.holdPiece ?? null,
+          garbageQueue: [],
+        });
+      } else {
+        rushScenarioRef.current = null;
+        setRushScenario(null);
+      }
+
       setElapsedSec(0);
       setIsNewRecord(false);
       setIsPaused(false);
@@ -447,7 +506,7 @@ function App() {
       forceRender();
       setTimeout(() => appRef.current?.focus(), 0);
     },
-    [clearInputTimers, playerEngine, cpuEngine, forceRender]
+    [clearDrillAutoNext, clearRushTimer, clearInputTimers, playerEngine, cpuEngine, forceRender]
   );
 
   // Launch interactive tutorial at a given track ('basic' | 'advanced') and lesson index
@@ -588,6 +647,34 @@ function App() {
 
   // Wire engine callbacks (visual FX + background FX + sound + networking + unified leaderboard)
   useEffect(() => {
+    const triggerRushMiss = () => {
+      const scenario = rushScenarioRef.current;
+      if (!scenario || rushBusyRef.current || gameModeRef.current !== 'tspin-rush') return;
+      rushBusyRef.current = true;
+      rushMistakesRef.current += 1;
+      rushPenaltySecRef.current += 2.5;
+      setRushMistakes(rushMistakesRef.current);
+      setElapsedSec(getCurrentElapsedSec());
+      soundEngine.playGarbageHit();
+      playerFxRef.current?.triggerMilestone('MISS! +2.5s', 'RETRYING...', '#ff3355');
+      bgFxRef.current?.pulse('#ff3355', 0.9);
+
+      clearRushTimer();
+      rushBusyRef.current = true;
+      rushTimerRef.current = window.setTimeout(() => {
+        rushTimerRef.current = null;
+        rushBusyRef.current = false;
+        if (gameModeRef.current !== 'tspin-rush' || playerEngine.isVictory) return;
+        playerEngine.loadScenario({
+          grid: scenario.buildGrid(),
+          queue: scenario.queue,
+          holdPiece: scenario.holdPiece ?? null,
+          garbageQueue: [],
+        });
+        forceRender();
+      }, 280);
+    };
+
     playerEngine.setCallbacks({
       onMove: () => soundEngine.playMove(),
       onRotate: (isTSpin) => soundEngine.playRotate(Boolean(isTSpin)),
@@ -596,7 +683,7 @@ function App() {
         soundEngine.playLock();
         bgFxRef.current?.setDanger(playerEngine.isDangerState());
 
-        // Check non-clearing failure in Infinite Drill right after lockPiece() finishes
+        // Check non-clearing failure in Infinite Drill or T-Spin 10 Rush right after lockPiece()
         if (gameModeRef.current === 'tutorial' && tutorialTrackRef.current === 'drill') {
           queueMicrotask(() => {
             if (
@@ -613,6 +700,20 @@ function App() {
               setDrillOutcome('fail');
               setDrillStreak(0);
               soundEngine.playGameOver();
+            }
+          });
+        } else if (gameModeRef.current === 'tspin-rush') {
+          queueMicrotask(() => {
+            if (
+              gameModeRef.current !== 'tspin-rush' ||
+              rushBusyRef.current ||
+              playerEngine.isVictory
+            ) {
+              return;
+            }
+            const scenario = rushScenarioRef.current;
+            if (scenario && scenario.checkFailed(playerEngine, null)) {
+              triggerRushMiss();
             }
           });
         }
@@ -752,6 +853,118 @@ function App() {
             }
           }
         }
+
+        // T-Spin 10 Rush: rapid 10-stage escalating puzzle time attack
+        if (gameModeRef.current === 'tspin-rush' && !rushBusyRef.current) {
+          const scenario = rushScenarioRef.current;
+          if (scenario) {
+            if (scenario.checkComplete(playerEngine, evt)) {
+              const nextSolved = rushSolvedRef.current + 1;
+              rushSolvedRef.current = nextSolved;
+              setRushSolved(nextSolved);
+
+              if (nextSolved >= TSPIN_RUSH_TARGET) {
+                playerEngine.markVictory();
+                soundEngine.stopBgm();
+                soundEngine.playVictory();
+                bgFxRef.current?.pulse('#00e676', 1.25);
+
+                if (!soloRecordSaved.current) {
+                  soloRecordSaved.current = true;
+                  const finalSec = getCurrentElapsedSec();
+                  setElapsedSec(finalSec);
+                  const { store: updated, isNewRecord: nr } = recordTSpinRushAchievement(
+                    leaderboardRef.current,
+                    playerNameRef.current || 'Player',
+                    finalSec,
+                    rushMistakesRef.current
+                  );
+                  leaderboardRef.current = updated;
+                  setLeaderboardStore(updated);
+                  setIsNewRecord(nr);
+                  if (nr) pushSoloSyncToServer(updated);
+                }
+              } else {
+                const rem = TSPIN_RUSH_TARGET - nextSolved;
+                if (nextSolved === 3) {
+                  playerFxRef.current?.triggerMilestone('WAVE 2!', 'ROOF SETUPS · 7 LEFT', '#c048ff');
+                  soundEngine.playMilestone(2);
+                } else if (nextSolved === 7) {
+                  playerFxRef.current?.triggerMilestone('FINAL 3!', 'PRO FINALE!', '#ffd600');
+                  soundEngine.playMilestone(3);
+                  soundEngine.setBgmLevel(10);
+                } else if (rem <= 3) {
+                  soundEngine.playFinalTick(rem);
+                }
+
+                rushBusyRef.current = true;
+                clearRushTimer();
+                rushBusyRef.current = true;
+                rushTimerRef.current = window.setTimeout(() => {
+                  rushTimerRef.current = null;
+                  rushBusyRef.current = false;
+                  if (gameModeRef.current !== 'tspin-rush' || playerEngine.isVictory) return;
+                  const nextSc = generateRushWaveScenario(nextSolved, scenario.category);
+                  rushScenarioRef.current = nextSc;
+                  setRushScenario(nextSc);
+                  playerEngine.loadScenario({
+                    grid: nextSc.buildGrid(),
+                    queue: nextSc.queue,
+                    holdPiece: nextSc.holdPiece ?? null,
+                    garbageQueue: [],
+                  });
+                  forceRender();
+                }, 220);
+              }
+            } else if (scenario.checkFailed(playerEngine, evt)) {
+              triggerRushMiss();
+            }
+          }
+        }
+
+        // Free-Build T-Spin 10 Challenge: build 10 full T-Spins from an empty board
+        if (gameModeRef.current === 'tspin-free' && evt.isTSpin && evt.lines >= 1) {
+          const nextCount = freeTspinsRef.current + 1;
+          freeTspinsRef.current = nextCount;
+          setFreeTspins(nextCount);
+          const rem = Math.max(0, TSPIN_FREE_TARGET - nextCount);
+
+          if (nextCount >= TSPIN_FREE_TARGET) {
+            playerEngine.markVictory();
+            soundEngine.stopBgm();
+            soundEngine.playVictory();
+            bgFxRef.current?.pulse('#ffd600', 1.25);
+
+            if (!soloRecordSaved.current) {
+              soloRecordSaved.current = true;
+              const finalSec = getCurrentElapsedSec();
+              setElapsedSec(finalSec);
+              const pps = finalSec > 0 ? playerEngine.piecesPlaced / finalSec : 0;
+              const { store: updated, isNewRecord: nr } = recordTSpinFreeAchievement(
+                leaderboardRef.current,
+                playerNameRef.current || 'Player',
+                finalSec,
+                pps
+              );
+              leaderboardRef.current = updated;
+              setLeaderboardStore(updated);
+              setIsNewRecord(nr);
+              if (nr) pushSoloSyncToServer(updated);
+            }
+          } else if (nextCount === 5) {
+            playerFxRef.current?.triggerMilestone('HALFWAY!', '5 T-SPINS LEFT', '#c048ff');
+            bgFxRef.current?.pulse('#c048ff', 1.0);
+            soundEngine.playMilestone(2);
+          } else if (nextCount === 7) {
+            playerFxRef.current?.triggerMilestone('FINAL 3!', 'LAST T-SPINS!', '#ffd600');
+            bgFxRef.current?.pulse('#ffd600', 1.15);
+            soundEngine.playMilestone(3);
+            soundEngine.setBgmLevel(10);
+          } else if (rem <= 3 && rem > 0) {
+            soundEngine.playFinalTick(rem);
+            bgFxRef.current?.pulse('#ffd600', 0.55);
+          }
+        }
       },
       onAttack: (lines) => {
         if (gameModeRef.current === 'ai') {
@@ -769,6 +982,10 @@ function App() {
         bgFxRef.current?.setDanger(playerEngine.isDangerState());
       },
       onGameOver: () => {
+        if (gameModeRef.current === 'tspin-rush' && !playerEngine.isVictory) {
+          triggerRushMiss();
+          return;
+        }
         soundEngine.stopBgm();
         soundEngine.playGameOver();
         bgFxRef.current?.setDanger(false);
@@ -859,6 +1076,7 @@ function App() {
     showToast,
     startTutorialStep,
     clearDrillAutoNext,
+    clearRushTimer,
   ]);
 
   // Cleanup engines & audio on unmount
@@ -1101,7 +1319,12 @@ function App() {
     };
   }, [isGameStarted, gameMode, sessionId, syncState]);
 
-  const isSoloMode = gameMode === 'sprint' || gameMode === 'marathon' || gameMode === 'tutorial';
+  const isSoloMode =
+    gameMode === 'sprint' ||
+    gameMode === 'marathon' ||
+    gameMode === 'tutorial' ||
+    gameMode === 'tspin-rush' ||
+    gameMode === 'tspin-free';
   const isOpponentDisconnected =
     gameMode === 'remote' && remoteStatus === 'disconnected' && isGameStarted;
   const isGameOver =
@@ -1148,17 +1371,23 @@ function App() {
     const timer = window.setInterval(() => {
       if (startTimeRef.current !== null) {
         const ms = performance.now() - startTimeRef.current - pausedAccumRef.current;
-        setElapsedSec(Math.max(0, ms / 1000));
+        const penalty = gameMode === 'tspin-rush' ? rushPenaltySecRef.current : 0;
+        setElapsedSec(Math.max(0, ms / 1000) + penalty);
       }
     }, 50);
     return () => window.clearInterval(timer);
-  }, [isPlayActive, sessionId]);
+  }, [isPlayActive, gameMode, sessionId]);
 
-  // Dynamic gravity loop based on level (slow, relaxed pace in tutorial mode)
+  // Dynamic gravity loop based on level (slow, relaxed pace in tutorial/rush modes)
   const playerLevel = playerEngine.level;
   useEffect(() => {
     if (!isPlayActive) return;
-    const gravityMs = gameMode === 'tutorial' ? 2400 : getGravityMs(playerLevel);
+    const gravityMs =
+      gameMode === 'tutorial'
+        ? 2400
+        : gameMode === 'tspin-rush'
+          ? 1200
+          : getGravityMs(playerLevel);
     const interval = window.setInterval(() => {
       playerEngine.move(0, 1);
       forceRender();
@@ -1994,6 +2223,7 @@ function App() {
 
   const handleReturnToMenu = () => {
     clearDrillAutoNext();
+    clearRushTimer();
     clearInputTimers();
     soundEngine.stopBgm();
     bgFxRef.current?.setDanger(false);
@@ -2081,10 +2311,10 @@ function App() {
   };
 
   const renderModeIcon = () => {
-    if (gameMode === 'sprint') return <IconBolt size={14} />;
+    if (gameMode === 'sprint' || gameMode === 'tspin-rush') return <IconBolt size={14} />;
     if (gameMode === 'marathon') return <IconInfinity size={14} />;
     if (gameMode === 'remote') return <IconGlobe size={14} />;
-    if (gameMode === 'tutorial') return <IconBook size={14} />;
+    if (gameMode === 'tutorial' || gameMode === 'tspin-free') return <IconBook size={14} />;
     return <IconBot size={14} />;
   };
 
@@ -2095,17 +2325,21 @@ function App() {
   const modeBadgeLabel =
     gameMode === 'sprint'
       ? '40L SPRINT'
-      : gameMode === 'marathon'
-        ? 'MARATHON'
-        : gameMode === 'tutorial'
-          ? tutorialTrack === 'drill'
-            ? 'T-SPIN DRILL'
-            : `${tutorialTrack === 'advanced' ? 'ADV' : 'BASIC'} ${tutorialStepIdx + 1}/${activeTrackSteps.length}`
-          : gameMode === 'ai'
-            ? `VS AI · ${AI_DIFFICULTIES[aiDifficulty].label.toUpperCase()}`
-            : gameMode === 'remote'
-              ? 'ONLINE 1v1'
-              : 'NEON TETRIS';
+      : gameMode === 'tspin-rush'
+        ? `T-SPIN RUSH ${rushSolved}/${TSPIN_RUSH_TARGET}`
+        : gameMode === 'tspin-free'
+          ? `T-SPIN 10 · ${freeTspins}/${TSPIN_FREE_TARGET}`
+          : gameMode === 'marathon'
+            ? 'MARATHON'
+            : gameMode === 'tutorial'
+              ? tutorialTrack === 'drill'
+                ? 'T-SPIN DRILL'
+                : `${tutorialTrack === 'advanced' ? 'ADV' : 'BASIC'} ${tutorialStepIdx + 1}/${activeTrackSteps.length}`
+              : gameMode === 'ai'
+                ? `VS AI · ${AI_DIFFICULTIES[aiDifficulty].label.toUpperCase()}`
+                : gameMode === 'remote'
+                  ? 'ONLINE 1v1'
+                  : 'NEON TETRIS';
 
   return (
     <div
@@ -2161,6 +2395,8 @@ function App() {
           onStartAI={() => beginSession('ai')}
           onStartSprint={() => beginSession('sprint')}
           onStartMarathon={() => beginSession('marathon')}
+          onStartTSpinRush={() => beginSession('tspin-rush')}
+          onStartTSpinFree={() => beginSession('tspin-free')}
           onStartTutorial={() => {
             const basicNext = BASIC_TUTORIAL_STEPS.findIndex(
               (s) => !completedTutorialIds.includes(s.id)
@@ -2320,20 +2556,47 @@ function App() {
                     ? tutorialTrack === 'drill'
                       ? 'T-SPIN DOJO'
                       : 'TRAINING BOARD'
-                    : playerName || 'PLAYER'
+                    : gameMode === 'tspin-rush'
+                      ? rushScenario?.title || 'T-SPIN 10 RUSH'
+                      : gameMode === 'tspin-free'
+                        ? 'T-SPIN 10 CHALLENGE'
+                        : playerName || 'PLAYER'
                 }
                 subtitle={
                   gameMode === 'tutorial'
                     ? tutorialTrack === 'drill'
                       ? drillScenario?.badge || 'DRILL'
                       : activeTutorialStep.badge
-                    : gameMode === 'sprint'
-                      ? '40L TARGET'
-                      : `LV.${playerEngine.level}`
+                    : gameMode === 'tspin-rush'
+                      ? `WAVE ${rushSolved < 3 ? 1 : rushSolved < 7 ? 2 : 3} · ${rushScenario?.badge || 'RUSH'}${rushMistakes > 0 ? ` · MISS ${rushMistakes}` : ''}`
+                      : gameMode === 'tspin-free'
+                        ? '정식 T-SPIN 10회'
+                        : gameMode === 'sprint'
+                          ? '40L TARGET'
+                          : `LV.${playerEngine.level}`
                 }
                 isBattle={!isSoloMode || gameMode === 'tutorial'}
                 elapsedSec={elapsedSec}
                 sprintTarget={gameMode === 'sprint' ? SPRINT_TARGET_LINES : undefined}
+                goalProgress={
+                  gameMode === 'tspin-rush'
+                    ? {
+                        current: rushSolved,
+                        target: TSPIN_RUSH_TARGET,
+                        unitLabel: 'PUZZLES LEFT',
+                        finalLabel: 'FINAL 3!',
+                        accent: 'purple',
+                      }
+                    : gameMode === 'tspin-free'
+                      ? {
+                          current: freeTspins,
+                          target: TSPIN_FREE_TARGET,
+                          unitLabel: 'T-SPINS LEFT',
+                          finalLabel: 'FINAL 3!',
+                          accent: 'purple',
+                        }
+                      : undefined
+                }
                 countdown={countdown}
                 hideWatermark={gameMode === 'tutorial'}
                 targetCells={
@@ -2518,6 +2781,9 @@ function App() {
           elapsedSec={elapsedSec}
           isNewRecord={isNewRecord}
           rematchState={rematchState}
+          rushSolved={rushSolved}
+          rushMistakes={rushMistakes}
+          freeTspins={freeTspins}
           shortcutsEnabled={!isSettingsOpen && !isAttackGuideOpen}
           onRestart={handleRestart}
           onReturnToMenu={handleReturnToMenu}

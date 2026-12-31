@@ -5,6 +5,8 @@ import {
   computeBattleRankings,
   computeMarathonRankings,
   computeSprintRankings,
+  computeTSpinFreeRankings,
+  computeTSpinRushRankings,
   countTotalUniquePlayers,
   getRecentMatches,
   type LeaderboardStore,
@@ -20,7 +22,7 @@ import {
   IconTrophy,
 } from './Icons';
 
-type LeaderboardTab = 'battle' | 'sprint' | 'marathon' | 'ai' | 'history';
+type LeaderboardTab = 'battle' | 'sprint' | 'tspin' | 'marathon' | 'ai' | 'history';
 
 interface LeaderboardPanelProps {
   store: LeaderboardStore;
@@ -32,9 +34,12 @@ const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
   playerName,
 }) => {
   const [tab, setTab] = useState<LeaderboardTab>('battle');
+  const [tspinSubTab, setTspinSubTab] = useState<'rush' | 'free'>('rush');
 
   const battleList = useMemo(() => computeBattleRankings(store), [store]);
   const sprintList = useMemo(() => computeSprintRankings(store), [store]);
+  const tspinRushList = useMemo(() => computeTSpinRushRankings(store), [store]);
+  const tspinFreeList = useMemo(() => computeTSpinFreeRankings(store), [store]);
   const marathonList = useMemo(() => computeMarathonRankings(store), [store]);
   const aiList = useMemo(() => computeAIRankings(store), [store]);
   const recentMatches = useMemo(() => getRecentMatches(store, 20), [store]);
@@ -81,6 +86,16 @@ const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
         >
           <IconBolt size={13} />
           <span>40L</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'tspin'}
+          className={`lb-tab ${tab === 'tspin' ? 'active' : ''}`}
+          onClick={() => setTab('tspin')}
+        >
+          <IconTrophy size={13} />
+          <span>T-Spin</span>
         </button>
         <button
           type="button"
@@ -181,6 +196,89 @@ const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
               </tbody>
             </table>
           ))}
+
+        {tab === 'tspin' && (
+          <div className="lb-tspin-wrap">
+            <div className="lb-sub-tabs">
+              <button
+                type="button"
+                className={`lb-sub-tab ${tspinSubTab === 'rush' ? 'active' : ''}`}
+                onClick={() => setTspinSubTab('rush')}
+              >
+                퍼즐 러시 10
+              </button>
+              <button
+                type="button"
+                className={`lb-sub-tab ${tspinSubTab === 'free' ? 'active' : ''}`}
+                onClick={() => setTspinSubTab('free')}
+              >
+                자유 보드 10
+              </button>
+            </div>
+
+            {tspinSubTab === 'rush' ? (
+              tspinRushList.length === 0 ? (
+                <div className="empty-state">
+                  <p>T-Spin 10 러시 완주 기록이 없습니다</p>
+                  <small>실전 T-Spin 퍼즐 10개를 완주하면 최단 시간이 기록됩니다</small>
+                </div>
+              ) : (
+                <table className="leaderboard-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>PLAYER</th>
+                      <th>TIME</th>
+                      <th>실수</th>
+                      <th>달성</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tspinRushList.slice(0, 15).map((entry, i) => (
+                      <tr key={entry.name} className={entry.name === playerName ? 'is-me' : ''}>
+                        <td>{renderRankBadge(i + 1)}</td>
+                        <td className="player-col">{entry.name}</td>
+                        <td className="elo-col">{formatTime(entry.bestSec)}</td>
+                        <td className="mono-col">
+                          {entry.mistakes === 0 ? 'PERFECT' : `${entry.mistakes}회`}
+                        </td>
+                        <td className="date-col">{formatShortDate(entry.achievedAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )
+            ) : tspinFreeList.length === 0 ? (
+              <div className="empty-state">
+                <p>자유 보드 T-Spin 10 기록이 없습니다</p>
+                <small>빈 보드에서 정식 T-Spin 10회를 달성하면 최단 시간이 기록됩니다</small>
+              </div>
+            ) : (
+              <table className="leaderboard-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>PLAYER</th>
+                    <th>TIME</th>
+                    <th>PPS</th>
+                    <th>달성</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tspinFreeList.slice(0, 15).map((entry, i) => (
+                    <tr key={entry.name} className={entry.name === playerName ? 'is-me' : ''}>
+                      <td>{renderRankBadge(i + 1)}</td>
+                      <td className="player-col">{entry.name}</td>
+                      <td className="elo-col">{formatTime(entry.bestSec)}</td>
+                      <td className="mono-col">{entry.pps.toFixed(2)}</td>
+                      <td className="date-col">{formatShortDate(entry.achievedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
 
         {tab === 'marathon' &&
           (marathonList.length === 0 ? (

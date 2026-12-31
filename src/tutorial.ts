@@ -56,10 +56,14 @@ export type DrillCategory =
   | 'setup-lj'
   | 'donate-tsd'
   | 'hold-tsd'
+  | 'hold-setup-tsd'
+  | 'clear-then-tsd'
   | 'tspin-single'
   | 'tspin-mini'
   | 'b2b-chain'
-  | 'tst';
+  | 'tst'
+  | 'setup-tst'
+  | 'opening-tsd';
 
 export type DrillFilter = 'all' | 'basics' | 'setup' | 'pro';
 
@@ -67,7 +71,7 @@ export const DRILL_FILTERS: Array<{ id: DrillFilter; label: string; categories: 
   [
     {
       id: 'all',
-      label: '전체 (10종)',
+      label: '전체 (14종)',
       categories: [
         'tsd-cw',
         'tsd-ccw',
@@ -75,10 +79,14 @@ export const DRILL_FILTERS: Array<{ id: DrillFilter; label: string; categories: 
         'setup-lj',
         'donate-tsd',
         'hold-tsd',
+        'hold-setup-tsd',
+        'clear-then-tsd',
         'tspin-single',
         'tspin-mini',
         'b2b-chain',
         'tst',
+        'setup-tst',
+        'opening-tsd',
       ],
     },
     {
@@ -88,13 +96,13 @@ export const DRILL_FILTERS: Array<{ id: DrillFilter; label: string; categories: 
     },
     {
       id: 'setup',
-      label: '지붕 제작',
-      categories: ['setup-sz', 'setup-lj', 'donate-tsd'],
+      label: '지붕·셋업',
+      categories: ['setup-sz', 'setup-lj', 'donate-tsd', 'clear-then-tsd', 'hold-setup-tsd'],
     },
     {
       id: 'pro',
-      label: 'TST·연속B2B',
-      categories: ['tst', 'b2b-chain'],
+      label: 'TST·B2B·오프닝',
+      categories: ['tst', 'setup-tst', 'b2b-chain', 'opening-tsd'],
     },
   ];
 
@@ -1235,6 +1243,29 @@ export function generateDrillScenario(
   return createDrillScenarioBySpec(category);
 }
 
+// Escalating 3-wave scenario generator for T-Spin 10 Rush time attack (stages 0..9)
+export function generateRushWaveScenario(
+  stageIndex: number,
+  lastCategory?: DrillCategory
+): DrillScenario {
+  const wave1: DrillCategory[] = ['tsd-cw', 'tsd-ccw', 'hold-tsd', 'tspin-single', 'tspin-mini'];
+  const wave2: DrillCategory[] = [
+    'setup-sz',
+    'setup-lj',
+    'donate-tsd',
+    'clear-then-tsd',
+    'hold-setup-tsd',
+  ];
+  const wave3: DrillCategory[] = ['tst', 'setup-tst', 'b2b-chain', 'opening-tsd'];
+
+  const categories = stageIndex < 3 ? wave1 : stageIndex < 7 ? wave2 : wave3;
+  const pool =
+    lastCategory && categories.length > 1
+      ? categories.filter((c) => c !== lastCategory)
+      : categories;
+  return createDrillScenarioBySpec(pickRandom(pool));
+}
+
 // Deterministic builder (also verifies every archetype & mirror in automated tests!)
 export function createDrillScenarioBySpec(
   category: DrillCategory,
@@ -1844,7 +1875,503 @@ export function createDrillScenarioBySpec(
     };
   }
 
-  // 10. T-Spin Triple (6 Attack SRS Kick #4!)
+  // 10. Hold T Away -> Build Roof -> Swap Back TSD (Real-Match Hold Sequencing!)
+  if (category === 'hold-setup-tsd') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    if (!mirror) {
+      const cx = forcedVariant?.cx ?? pickRandom([4, 5, 6]);
+      const zMinCol = cx - 3;
+      const topHoles = [cx - 2, cx - 1, cx, cx + 1];
+      if (cx + 2 < COLS) topHoles.push(cx + 2);
+      const buildGrid = () =>
+        makeGrid([
+          makeRealisticRow(topHoles, seed + 1),
+          makeRealisticRow([cx - 1, cx, cx + 1], seed + 2),
+          makeRealisticRow([cx], seed + 3),
+        ]);
+      return {
+        uid,
+        category,
+        badge: '응용 · HOLD+지붕',
+        title: 'Hold 보관 → Z 지붕 → TSD',
+        subtitle: '먼저 나온 T를 Hold에 보관하고 Z로 지붕 덮은 뒤 TSD!',
+        goalLabel: 'HOLD SETUP TSD',
+        buildGrid,
+        queue: ['T', 'O', 'I', 'L', 'J', 'S'],
+        holdPiece: 'Z',
+        getTargetCells: (engine) =>
+          engine.piecesPlaced === 0
+            ? [
+                { x: zMinCol, y: 16 },
+                { x: zMinCol + 1, y: 16 },
+                { x: zMinCol + 1, y: 17 },
+                { x: zMinCol + 2, y: 17 },
+              ]
+            : getTsdTargetCells(cx, 19),
+        getLivePrompt: (engine) => {
+          const p = engine.currentPiece;
+          if (engine.piecesPlaced === 0) {
+            if (p?.type !== 'Z' && engine.canHold) {
+              return {
+                action: 'hold',
+                symbol: '↑',
+                title: '[1/3] T를 Hold에 맡기고 Z 꺼내기!',
+                pcCue: 'Shift 또는 C 키',
+                mobileCue: '위로 스와이프 ↑',
+                accent: 'gold',
+                highlightHold: true,
+              };
+            }
+            if (p?.type === 'Z') {
+              return guideSetupPlacement(
+                p,
+                [0, 2],
+                zMinCol,
+                'Z를 가로로 맞추기!',
+                '[2/3] Z로 왼쪽 지붕 씌우기!'
+              );
+            }
+          }
+          if (p && p.type !== 'T' && engine.canHold) {
+            return {
+              action: 'hold',
+              symbol: '↑',
+              title: '[3/3] Hold에서 T 꺼내기!',
+              pcCue: 'Shift 또는 C 키',
+              mobileCue: '위로 스와이프 ↑',
+              accent: 'gold',
+              highlightHold: true,
+            };
+          }
+          return guideTSpinDouble(engine, cx, 19, 'cw', '3/3');
+        },
+        checkComplete: (_engine, lastClear) =>
+          Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced >= 2 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+      };
+    }
+
+    const cx = forcedVariant?.cx ?? pickRandom([3, 4, 5]);
+    const sMinCol = cx + 1;
+    const topHoles = [cx - 1, cx, cx + 1, cx + 2];
+    if (cx - 2 >= 0) topHoles.push(cx - 2);
+    const buildGrid = () =>
+      makeGrid([
+        makeRealisticRow(topHoles, seed + 1),
+        makeRealisticRow([cx - 1, cx, cx + 1], seed + 2),
+        makeRealisticRow([cx], seed + 3),
+      ]);
+    return {
+      uid,
+      category,
+      badge: '응용 · HOLD+지붕',
+      title: 'Hold 보관 → S 지붕 → TSD',
+      subtitle: '먼저 나온 T를 Hold에 보관하고 S로 지붕 덮은 뒤 반시계 TSD!',
+      goalLabel: 'HOLD SETUP TSD',
+      buildGrid,
+      queue: ['T', 'O', 'I', 'L', 'J', 'Z'],
+      holdPiece: 'S',
+      getTargetCells: (engine) =>
+        engine.piecesPlaced === 0
+          ? [
+              { x: sMinCol + 1, y: 16 },
+              { x: sMinCol + 2, y: 16 },
+              { x: sMinCol, y: 17 },
+              { x: sMinCol + 1, y: 17 },
+            ]
+          : getTsdTargetCells(cx, 19),
+      getLivePrompt: (engine) => {
+        const p = engine.currentPiece;
+        if (engine.piecesPlaced === 0) {
+          if (p?.type !== 'S' && engine.canHold) {
+            return {
+              action: 'hold',
+              symbol: '↑',
+              title: '[1/3] T를 Hold에 맡기고 S 꺼내기!',
+              pcCue: 'Shift 또는 C 키',
+              mobileCue: '위로 스와이프 ↑',
+              accent: 'gold',
+              highlightHold: true,
+            };
+          }
+          if (p?.type === 'S') {
+            return guideSetupPlacement(
+              p,
+              [0, 2],
+              sMinCol,
+              'S를 가로로 맞추기!',
+              '[2/3] S로 오른쪽 지붕 씌우기!'
+            );
+          }
+        }
+        if (p && p.type !== 'T' && engine.canHold) {
+          return {
+            action: 'hold',
+            symbol: '↑',
+            title: '[3/3] Hold에서 T 꺼내기!',
+            pcCue: 'Shift 또는 C 키',
+            mobileCue: '위로 스와이프 ↑',
+            accent: 'gold',
+            highlightHold: true,
+          };
+        }
+        return guideTSpinDouble(engine, cx, 19, 'ccw', '3/3');
+      },
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 2 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+    };
+  }
+
+  // 11. Clear Blocking Skim Row with I -> Uncover TSD! (2-piece)
+  if (category === 'clear-then-tsd') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    if (!mirror) {
+      const cx = forcedVariant?.cx ?? pickRandom([4, 5]);
+      const iMinCol = cx - 1;
+      const buildGrid = () =>
+        makeGrid([
+          makeRealisticRow([cx - 1, cx, cx + 1, cx + 2], seed + 1),
+          makeRealisticRow([cx, cx + 1, cx + 2], seed + 2),
+          makeRealisticRow([cx - 1, cx, cx + 1], seed + 3),
+          makeRealisticRow([cx], seed + 4),
+        ]);
+      return {
+        uid,
+        category,
+        badge: '응용 · 정리→TSD',
+        title: '방해줄 정리 → 시계 TSD',
+        subtitle: 'I 블록으로 위 방해줄을 지워 입구를 연 뒤 TSD!',
+        goalLabel: 'SKIM + TSD',
+        buildGrid,
+        queue: ['I', 'T', 'O', 'L', 'J', 'S'],
+        getTargetCells: (engine) =>
+          engine.currentPiece?.type === 'I'
+            ? [
+                { x: iMinCol, y: 16 },
+                { x: iMinCol + 1, y: 16 },
+                { x: iMinCol + 2, y: 16 },
+                { x: iMinCol + 3, y: 16 },
+              ]
+            : getTsdTargetCells(cx, 19),
+        getLivePrompt: (engine) => {
+          const p = engine.currentPiece;
+          if (p?.type === 'I') {
+            return guideSetupPlacement(
+              p,
+              [0, 2],
+              iMinCol,
+              'I를 가로로 맞추기!',
+              '[1/2] I로 방해 1줄 정리!'
+            );
+          }
+          return guideTSpinDouble(engine, cx, 19, 'cw', '2/2');
+        },
+        checkComplete: (_engine, lastClear) =>
+          Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced >= 2 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+      };
+    }
+
+    const cx = forcedVariant?.cx ?? pickRandom([4, 5]);
+    const iMinCol = cx - 2;
+    const buildGrid = () =>
+      makeGrid([
+        makeRealisticRow([cx - 2, cx - 1, cx, cx + 1], seed + 1),
+        makeRealisticRow([cx - 2, cx - 1, cx], seed + 2),
+        makeRealisticRow([cx - 1, cx, cx + 1], seed + 3),
+        makeRealisticRow([cx], seed + 4),
+      ]);
+    return {
+      uid,
+      category,
+      badge: '응용 · 정리→TSD',
+      title: '방해줄 정리 → 반시계 TSD',
+      subtitle: 'I 블록으로 위 방해줄을 지워 입구를 연 뒤 반시계 TSD!',
+      goalLabel: 'SKIM + TSD',
+      buildGrid,
+      queue: ['I', 'T', 'O', 'L', 'J', 'S'],
+      getTargetCells: (engine) =>
+        engine.currentPiece?.type === 'I'
+          ? [
+              { x: iMinCol, y: 16 },
+              { x: iMinCol + 1, y: 16 },
+              { x: iMinCol + 2, y: 16 },
+              { x: iMinCol + 3, y: 16 },
+            ]
+          : getTsdTargetCells(cx, 19),
+      getLivePrompt: (engine) => {
+        const p = engine.currentPiece;
+        if (p?.type === 'I') {
+          return guideSetupPlacement(
+            p,
+            [0, 2],
+            iMinCol,
+            'I를 가로로 맞추기!',
+            '[1/2] I로 방해 1줄 정리!'
+          );
+        }
+        return guideTSpinDouble(engine, cx, 19, 'ccw', '2/2');
+      },
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 2 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+    };
+  }
+
+  // 12. Build TST Overhang with O -> 6-Attack T-Spin Triple! (Pro 2-piece!)
+  if (category === 'setup-tst') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    if (!mirror) {
+      const cx = forcedVariant?.cx ?? pickRandom([4, 5, 6]);
+      const oMinCol = cx - 1;
+      const row15Holes: number[] = [];
+      for (let x = cx - 1; x < COLS; x++) row15Holes.push(x);
+      const row16Holes: number[] = [];
+      for (let x = cx; x < COLS; x++) row16Holes.push(x);
+      const buildGrid = () =>
+        makeGrid([
+          makeRealisticRow(row15Holes, seed + 1),
+          makeRealisticRow(row16Holes, seed + 2),
+          makeRealisticRow([cx], seed + 3),
+          makeRealisticRow([cx, cx + 1], seed + 4),
+          makeRealisticRow([cx], seed + 5),
+        ]);
+      return {
+        uid,
+        category,
+        badge: '고급 · 지붕→TST',
+        title: 'O 지붕 제작 → TST (6줄 ↻)',
+        subtitle: 'O로 TST 지붕을 직접 씌운 뒤 시계 워프 킥 6줄 폭딜!',
+        goalLabel: 'SETUP + TST',
+        buildGrid,
+        queue: ['O', 'T', 'I', 'L', 'J', 'S'],
+        getTargetCells: (engine) =>
+          engine.currentPiece?.type === 'O'
+            ? [
+                { x: oMinCol, y: 14 },
+                { x: oMinCol + 1, y: 14 },
+                { x: oMinCol, y: 15 },
+                { x: oMinCol + 1, y: 15 },
+              ]
+            : getTstTargetCells(cx, 'cw'),
+        getLivePrompt: (engine) => {
+          const p = engine.currentPiece;
+          if (p?.type === 'O') {
+            return guideSetupPlacement(
+              p,
+              [0, 1, 2, 3],
+              oMinCol,
+              'O 이동',
+              '[1/2] O로 TST 지붕 씌우기!'
+            );
+          }
+          return guideTSpinTriple(engine, cx, 'cw');
+        },
+        checkComplete: (_engine, lastClear) =>
+          Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 3),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced >= 2 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 3)),
+      };
+    }
+
+    const cx = forcedVariant?.cx ?? pickRandom([3, 4, 5]);
+    const oMinCol = cx;
+    const row15Holes: number[] = [];
+    for (let x = 0; x <= cx + 1; x++) row15Holes.push(x);
+    const row16Holes: number[] = [];
+    for (let x = 0; x <= cx; x++) row16Holes.push(x);
+    const buildGrid = () =>
+      makeGrid([
+        makeRealisticRow(row15Holes, seed + 1),
+        makeRealisticRow(row16Holes, seed + 2),
+        makeRealisticRow([cx], seed + 3),
+        makeRealisticRow([cx - 1, cx], seed + 4),
+        makeRealisticRow([cx], seed + 5),
+      ]);
+    return {
+      uid,
+      category,
+      badge: '고급 · 지붕→TST',
+      title: 'O 지붕 제작 → TST (6줄 ↺)',
+      subtitle: 'O로 TST 지붕을 직접 씌운 뒤 반시계 워프 킥 6줄 폭딜!',
+      goalLabel: 'SETUP + TST',
+      buildGrid,
+      queue: ['O', 'T', 'I', 'L', 'J', 'S'],
+      getTargetCells: (engine) =>
+        engine.currentPiece?.type === 'O'
+          ? [
+              { x: oMinCol, y: 14 },
+              { x: oMinCol + 1, y: 14 },
+              { x: oMinCol, y: 15 },
+              { x: oMinCol + 1, y: 15 },
+            ]
+          : getTstTargetCells(cx, 'ccw'),
+      getLivePrompt: (engine) => {
+        const p = engine.currentPiece;
+        if (p?.type === 'O') {
+          return guideSetupPlacement(
+            p,
+            [0, 1, 2, 3],
+            oMinCol,
+            'O 이동',
+            '[1/2] O로 TST 지붕 씌우기!'
+          );
+        }
+        return guideTSpinTriple(engine, cx, 'ccw');
+      },
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 3),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 2 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 3)),
+    };
+  }
+
+  // 13. 3-Piece Real Opening Build -> TSD (TKI-3 Left / Right Mirror!)
+  if (category === 'opening-tsd') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    if (!mirror) {
+      return {
+        uid,
+        category,
+        badge: '고급 · 3수 TKI-3',
+        title: 'TKI-3 3수 빌드 → TSD (↻)',
+        subtitle: 'S(지붕) → J(벽기둥) → T(시계 TSD) 3수 완성!',
+        goalLabel: 'TKI-3 FINISH',
+        buildGrid: () =>
+          makeGrid([
+            '.......Z..',
+            '......ZZ..',
+            '......ZLOO',
+            'IIII.LLLOO',
+          ]),
+        queue: ['S', 'J', 'T', 'I', 'O', 'L'],
+        getTargetCells: (engine) => {
+          if (engine.currentPiece?.type === 'S') {
+            return [
+              { x: 2, y: 17 },
+              { x: 3, y: 17 },
+              { x: 1, y: 18 },
+              { x: 2, y: 18 },
+            ];
+          }
+          if (engine.currentPiece?.type === 'J') {
+            return [
+              { x: 0, y: 16 },
+              { x: 1, y: 16 },
+              { x: 0, y: 17 },
+              { x: 0, y: 18 },
+            ];
+          }
+          return getTsdTargetCells(4, 19);
+        },
+        getLivePrompt: (engine) => {
+          const p = engine.currentPiece;
+          if (p?.type === 'S') {
+            return guideSetupPlacement(
+              p,
+              [0, 2],
+              1,
+              '[1/3] S를 가로로 맞추기!',
+              '[1/3] S로 T-Spin 지붕 덮기!'
+            );
+          }
+          if (p?.type === 'J') {
+            return guideSetupPlacement(
+              p,
+              [1],
+              0,
+              '[2/3] J를 세로(┌)로 1번 회전!',
+              '[2/3] 왼쪽 벽에 J 기둥 세우기!'
+            );
+          }
+          return guideTSpinDouble(engine, 4, 19, 'cw', '3/3 TSD');
+        },
+        checkComplete: (_engine, lastClear) =>
+          Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced >= 3 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+      };
+    }
+
+    // Mirror TKI-3 (Z -> L -> T CCW)
+    return {
+      uid,
+      category,
+      badge: '고급 · 3수 TKI-3',
+      title: 'TKI-3 3수 빌드 → TSD (↺)',
+      subtitle: 'Z(지붕) → L(벽기둥) → T(반시계 TSD) 3수 완성!',
+      goalLabel: 'TKI-3 FINISH',
+      buildGrid: () =>
+        makeGrid([
+          '..S.......',
+          '..SS......',
+          'OOJS......',
+          'OOJJJ.IIII',
+        ]),
+      queue: ['Z', 'L', 'T', 'I', 'O', 'J'],
+      getTargetCells: (engine) => {
+        if (engine.currentPiece?.type === 'Z') {
+          return [
+            { x: 6, y: 17 },
+            { x: 7, y: 17 },
+            { x: 7, y: 18 },
+            { x: 8, y: 18 },
+          ];
+        }
+        if (engine.currentPiece?.type === 'L') {
+          return [
+            { x: 8, y: 16 },
+            { x: 9, y: 16 },
+            { x: 9, y: 17 },
+            { x: 9, y: 18 },
+          ];
+        }
+        return getTsdTargetCells(5, 19);
+      },
+      getLivePrompt: (engine) => {
+        const p = engine.currentPiece;
+        if (p?.type === 'Z') {
+          return guideSetupPlacement(
+            p,
+            [0, 2],
+            6,
+            '[1/3] Z를 가로로 맞추기!',
+            '[1/3] Z로 오른쪽 지붕 덮기!'
+          );
+        }
+        if (p?.type === 'L') {
+          return guideSetupPlacement(
+            p,
+            [3],
+            8,
+            '[2/3] L을 세로(┐)로 반시계 회전!',
+            '[2/3] 오른쪽 벽에 L 기둥 세우기!',
+            true
+          );
+        }
+        return guideTSpinDouble(engine, 5, 19, 'ccw', '3/3 TSD');
+      },
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 3 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+    };
+  }
+
+  // 14. T-Spin Triple (6 Attack SRS Kick #4!)
   const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
   if (!mirror) {
     const cx = forcedVariant?.cx ?? pickRandom([4, 5, 6]);

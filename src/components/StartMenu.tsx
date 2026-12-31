@@ -48,6 +48,8 @@ interface StartMenuProps {
   onStartAI: () => void;
   onStartSprint: () => void;
   onStartMarathon: () => void;
+  onStartTSpinRush: () => void;
+  onStartTSpinFree: () => void;
   onStartTutorial: () => void;
   onStartTSpinDojo: () => void;
   onOpenAttackGuide: () => void;
@@ -125,6 +127,8 @@ const StartMenu: React.FC<StartMenuProps> = ({
   onStartAI,
   onStartSprint,
   onStartMarathon,
+  onStartTSpinRush,
+  onStartTSpinFree,
   onStartTutorial,
   onStartTSpinDojo,
   onOpenAttackGuide,
@@ -315,11 +319,11 @@ const StartMenu: React.FC<StartMenuProps> = ({
                 </div>
               </div>
 
-              {/* 3. SOLO ARCADE DUAL BANNERS */}
+              {/* 3. SOLO ARCADE 2×2 BANNERS (40L / MARATHON / T-SPIN RUSH / T-SPIN FREE) */}
               <div className="mode-grid-2">
                 <button type="button" className="arcade-tile sprint" onClick={onStartSprint}>
                   <div className="tile-watermark" aria-hidden="true">
-                    <IconBolt size={72} />
+                    <IconBolt size={68} />
                   </div>
                   <span className="banner-kicker cyan">TIME ATTACK</span>
                   <strong>40L 스프린트</strong>
@@ -330,14 +334,14 @@ const StartMenu: React.FC<StartMenuProps> = ({
                         <em>{formatTime(mySolo.bestSprintSec)}</em>
                       </>
                     ) : (
-                      <span>40줄 최단 시간 도전</span>
+                      <span>40줄 최단 시간</span>
                     )}
                   </div>
                 </button>
 
                 <button type="button" className="arcade-tile marathon" onClick={onStartMarathon}>
                   <div className="tile-watermark" aria-hidden="true">
-                    <IconInfinity size={72} />
+                    <IconInfinity size={68} />
                   </div>
                   <span className="banner-kicker purple">ENDLESS</span>
                   <strong>마라톤</strong>
@@ -349,6 +353,42 @@ const StartMenu: React.FC<StartMenuProps> = ({
                       </>
                     ) : (
                       <span>무한 스코어 어택</span>
+                    )}
+                  </div>
+                </button>
+
+                <button type="button" className="arcade-tile tspin-rush" onClick={onStartTSpinRush}>
+                  <div className="tile-watermark" aria-hidden="true">
+                    <IconSwords size={66} />
+                  </div>
+                  <span className="banner-kicker pink">PUZZLE RUSH</span>
+                  <strong>T-Spin 10 러시</strong>
+                  <div className="tile-record">
+                    {mySolo?.bestTspinRushSec != null ? (
+                      <>
+                        <span>BEST</span>
+                        <em>{formatTime(mySolo.bestTspinRushSec)}</em>
+                      </>
+                    ) : (
+                      <span>실전 10문제 스피드런</span>
+                    )}
+                  </div>
+                </button>
+
+                <button type="button" className="arcade-tile tspin-free" onClick={onStartTSpinFree}>
+                  <div className="tile-watermark" aria-hidden="true">
+                    <IconTrophy size={66} />
+                  </div>
+                  <span className="banner-kicker gold">FREE BUILD</span>
+                  <strong>T-Spin 10 챌린지</strong>
+                  <div className="tile-record">
+                    {mySolo?.bestTspinFreeSec != null ? (
+                      <>
+                        <span>BEST</span>
+                        <em>{formatTime(mySolo.bestTspinFreeSec)}</em>
+                      </>
+                    ) : (
+                      <span>빈 보드 T-Spin 10회</span>
                     )}
                   </div>
                 </button>
