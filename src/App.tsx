@@ -1175,6 +1175,10 @@ function App() {
     if (!isGameStarted || isPaused || isGameOver || isSettingsOpen) return;
 
     const preventDefault = (e: Event) => e.preventDefault();
+    const preventArenaTouch = (e: Event) => {
+      if ((e.target as HTMLElement)?.closest?.('.tutorial-panel, button')) return;
+      e.preventDefault();
+    };
     const arenaEl = touchArenaRef.current;
 
     document.addEventListener('gesturestart', preventDefault, { passive: false });
@@ -1183,8 +1187,8 @@ function App() {
     document.addEventListener('selectstart', preventDefault);
 
     if (arenaEl) {
-      arenaEl.addEventListener('touchstart', preventDefault, { passive: false });
-      arenaEl.addEventListener('touchmove', preventDefault, { passive: false });
+      arenaEl.addEventListener('touchstart', preventArenaTouch, { passive: false });
+      arenaEl.addEventListener('touchmove', preventArenaTouch, { passive: false });
     }
 
     return () => {
@@ -1193,8 +1197,8 @@ function App() {
       document.removeEventListener('gestureend', preventDefault);
       document.removeEventListener('selectstart', preventDefault);
       if (arenaEl) {
-        arenaEl.removeEventListener('touchstart', preventDefault);
-        arenaEl.removeEventListener('touchmove', preventDefault);
+        arenaEl.removeEventListener('touchstart', preventArenaTouch);
+        arenaEl.removeEventListener('touchmove', preventArenaTouch);
       }
     };
   }, [isGameStarted, isPaused, isGameOver, isSettingsOpen]);
@@ -1241,6 +1245,7 @@ function App() {
 
   const handleArenaPointerDown = (e: React.PointerEvent<HTMLElement>) => {
     if (!isPlayActive || e.pointerType === 'mouse') return;
+    if ((e.target as HTMLElement)?.closest?.('.tutorial-panel, button')) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     gestureRef.current = {
