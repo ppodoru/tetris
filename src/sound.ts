@@ -460,6 +460,24 @@ class SoundEngine {
       this.playTone(freq, 0.24, 'triangle', 0.26, undefined, i * 0.09);
     });
   }
+
+  // 40L Sprint 10-line milestone fanfare (tier 1: 30 left, tier 2: 20 left, tier 3: final 10!)
+  playMilestone(tier: 1 | 2 | 3) {
+    const base = tier === 1 ? 523.25 : tier === 2 ? 659.25 : 783.99;
+    this.playTone(base, 0.14, 'triangle', 0.24);
+    this.playTone(base * 1.25, 0.18, 'sine', 0.24, undefined, 0.055);
+    if (tier === 3) {
+      this.playTone(base * 1.5, 0.28, 'triangle', 0.28, undefined, 0.11);
+    }
+  }
+
+  // Rising tension ping for the final 5 lines remaining in 40L Sprint
+  playFinalTick(remaining: number) {
+    const clamped = Math.max(1, Math.min(5, remaining));
+    const freqs = [1174.66, 1046.5, 932.33, 830.61, 740.0]; // 1 left = highest pitch
+    const freq = freqs[clamped - 1];
+    this.playTone(freq, 0.11, 'sine', 0.22, freq * 1.06);
+  }
 }
 
 export const soundEngine = new SoundEngine();

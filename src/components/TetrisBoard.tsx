@@ -9,6 +9,7 @@ export interface BoardFxHandle {
   triggerClear: (evt: ClearEvent) => void;
   triggerLock: (cells: LockCell[]) => void;
   triggerGarbageHit: (lines: number) => void;
+  triggerMilestone: (title: string, sub: string, accent: string) => void;
   resetFx: () => void;
 }
 
@@ -454,6 +455,10 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
         shakeRef.current = Math.min(12, 4 + lines * 1.4);
       },
 
+      triggerMilestone(titleText: string, subText: string, accent: string) {
+        pushCallout(titleText, subText, accent);
+      },
+
       resetFx() {
         particlesRef.current = [];
         trailsRef.current = [];
@@ -540,6 +545,42 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
               ctx.lineTo(logicalW, gy);
             }
             ctx.stroke();
+
+            // 2.5 Giant background remaining-lines watermark for 40L Sprint
+            if (sprintTarget && !engine.isGameOver) {
+              const rem = Math.max(0, sprintTarget - engine.linesCleared);
+              if (rem > 0) {
+                const isFinal5 = rem <= 5;
+                const isFinal10 = rem <= 10;
+                const pulse = isFinal5 ? 0.5 + 0.5 * Math.sin(now / 150) : 0;
+                ctx.save();
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.font = `900 ${isFinal5 ? 148 : isFinal10 ? 130 : 112}px ui-monospace, 'Cascadia Code', sans-serif`;
+                if (isFinal5) {
+                  ctx.fillStyle = `rgba(255, 214, 0, ${0.18 + pulse * 0.14})`;
+                  ctx.shadowColor = 'rgba(255, 190, 0, 0.55)';
+                  ctx.shadowBlur = 24;
+                } else if (isFinal10) {
+                  ctx.fillStyle = 'rgba(0, 229, 255, 0.17)';
+                  ctx.shadowColor = 'rgba(0, 229, 255, 0.35)';
+                  ctx.shadowBlur = 16;
+                } else {
+                  ctx.fillStyle = 'rgba(255, 255, 255, 0.075)';
+                }
+                ctx.fillText(String(rem), logicalW / 2, logicalH * 0.44);
+
+                ctx.font = `800 13px system-ui, sans-serif`;
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = isFinal5
+                  ? `rgba(255, 224, 102, ${0.55 + pulse * 0.35})`
+                  : isFinal10
+                    ? 'rgba(0, 229, 255, 0.45)'
+                    : 'rgba(180, 200, 240, 0.24)';
+                ctx.fillText(isFinal5 ? 'FINAL LINES!' : 'LINES LEFT', logicalW / 2, logicalH * 0.44 + 66);
+                ctx.restore();
+              }
+            }
 
             // 3. Hard Drop vertical light trails
             trailsRef.current = trailsRef.current.filter((t) => now - t.createdAt < 190);
@@ -716,12 +757,16 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
 
       animationFrameId = requestAnimationFrame(render);
       return () => cancelAnimationFrame(animationFrameId);
-    }, [engine]);
+    }, [engine, sprintTarget]);
 
     const pendingGarbage = engine.getTotalPendingGarbage();
     const pps = elapsedSec > 0.5 ? (engine.piecesPlaced / elapsedSec).toFixed(2) : '0.00';
     const apm = elapsedSec > 1 ? ((engine.attackSent / elapsedSec) * 60).toFixed(1) : '0.0';
     const isDanger = engine.isDangerState() && !engine.isGameOver;
+
+    const sprintRemaining = sprintTarget ? Math.max(0, sprintTarget - engine.linesCleared) : null;
+    const isSprintFinal10 = sprintRemaining !== null && sprintRemaining <= 10 && sprintRemaining > 0;
+    const isSprintFinal5 = sprintRemaining !== null && sprintRemaining <= 5 && sprintRemaining > 0;
 
     // Progress bar: Sprint lines or Marathon/Battle level EXP
     const progressPct = sprintTarget
@@ -734,6 +779,33 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
           <span className="board-player-name">{title}</span>
           {subtitle && <span className="board-player-badge">{subtitle}</span>}
         </div>
+
+        {/* PROMINENT 40L SPRINT PROGRESS HUD (PC & Mobile) */}
+        {sprintTarget && sprintRemaining !== null && (
+          <div
+            className={`sprint-hud-bar ${isSprintFinal5 ? 'finale-5' : isSprintFinal10 ? 'finale-10' : ''}`}
+          >
+            <div className="sprint-hud-top">
+              <div className="sprint-left-count">
+                <strong>{sprintRemaining}</strong>
+                <span>{isSprintFinal5 ? 'FINAL LEFT!' : 'LINES LEFT'}</span>
+              </div>
+              <div className="sprint-right-meta">
+                <span>
+                  {Math.min(engine.linesCleared, sprintTarget)} / {sprintTarget}
+                </span>
+                <span className="sprint-pps-pill">{pps} PPS</span>
+              </div>
+            </div>
+            <div className="sprint-track">
+              <div className="sprint-fill" style={{ width: `${progressPct}%` }} />
+              {/* 10 / 20 / 30 milestone tick marks */}
+              <span className="sprint-tick" style={{ left: '25%' }} />
+              <span className="sprint-tick" style={{ left: '50%' }} />
+              <span className="sprint-tick" style={{ left: '75%' }} />
+            </div>
+          </div>
+        )}
 
         <div className="board-container">
           {/* LEFT COLUMN: HOLD + MOBILE OPPONENT + STATS (DESKTOP) */}
@@ -795,7 +867,12 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
           </div>
 
           {/* CENTER: GARBAGE METER + CANVAS */}
-          <div ref={frameRef} className={`canvas-stage ${isDanger ? 'danger-border' : ''}`}>
+          <div
+            ref={frameRef}
+            className={`canvas-stage ${isDanger ? 'danger-border' : ''} ${
+              isSprintFinal5 ? 'sprint-finale-border' : isSprintFinal10 ? 'sprint-hot-border' : ''
+            }`}
+          >
             {isBattle && (
               <div className="garbage-meter-track" title={`Incoming garbage: ${pendingGarbage}`}>
                 <div

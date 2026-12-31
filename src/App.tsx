@@ -181,6 +181,7 @@ function App() {
   const leaderboardRef = useRef<LeaderboardStore>(leaderboardStore);
   const gameResultReported = useRef(false);
   const soloRecordSaved = useRef(false);
+  const sprintMilestoneRef = useRef(0);
   const rematchStateRef = useRef(rematchState);
   const startTimeRef = useRef<number | null>(null);
   const pausedAccumRef = useRef<number>(0);
@@ -351,6 +352,7 @@ function App() {
       aiThinkUntilRef.current = 0;
       gameResultReported.current = false;
       soloRecordSaved.current = false;
+      sprintMilestoneRef.current = 0;
       startTimeRef.current = null;
       pausedAccumRef.current = 0;
       pauseStartedRef.current = null;
@@ -482,28 +484,56 @@ function App() {
           }
         }
 
-        // 40-Line Sprint completion check
-        if (gameModeRef.current === 'sprint' && playerEngine.linesCleared >= SPRINT_TARGET_LINES) {
-          playerEngine.markVictory();
-          soundEngine.stopBgm();
-          soundEngine.playVictory();
-          bgFxRef.current?.pulse('#00e676', 1.1);
+        // 40-Line Sprint milestone celebrations (10 / 20 / 30 lines) & final 5 countdown
+        if (gameModeRef.current === 'sprint') {
+          const cleared = playerEngine.linesCleared;
+          const remaining = Math.max(0, SPRINT_TARGET_LINES - cleared);
 
-          if (!soloRecordSaved.current) {
-            soloRecordSaved.current = true;
-            const finalSec = getCurrentElapsedSec();
-            setElapsedSec(finalSec);
-            const pps = finalSec > 0 ? playerEngine.piecesPlaced / finalSec : 0;
-            const { store: updated, isNewRecord: nr } = recordSprintAchievement(
-              leaderboardRef.current,
-              playerNameRef.current || 'Player',
-              finalSec,
-              pps
-            );
-            leaderboardRef.current = updated;
-            setLeaderboardStore(updated);
-            setIsNewRecord(nr);
-            if (nr) pushSoloSyncToServer(updated);
+          if (cleared >= SPRINT_TARGET_LINES) {
+            playerEngine.markVictory();
+            soundEngine.stopBgm();
+            soundEngine.playVictory();
+            bgFxRef.current?.pulse('#00e676', 1.2);
+
+            if (!soloRecordSaved.current) {
+              soloRecordSaved.current = true;
+              const finalSec = getCurrentElapsedSec();
+              setElapsedSec(finalSec);
+              const pps = finalSec > 0 ? playerEngine.piecesPlaced / finalSec : 0;
+              const { store: updated, isNewRecord: nr } = recordSprintAchievement(
+                leaderboardRef.current,
+                playerNameRef.current || 'Player',
+                finalSec,
+                pps
+              );
+              leaderboardRef.current = updated;
+              setLeaderboardStore(updated);
+              setIsNewRecord(nr);
+              if (nr) pushSoloSyncToServer(updated);
+            }
+          } else {
+            // Check 10-line milestones (10 -> 30 LEFT, 20 -> HALFWAY, 30 -> FINAL 10!)
+            const milestone = Math.floor(cleared / 10);
+            if (milestone > sprintMilestoneRef.current && milestone <= 3) {
+              sprintMilestoneRef.current = milestone;
+              if (milestone === 1) {
+                playerFxRef.current?.triggerMilestone('30 LEFT!', '10 LINES CLEARED', '#00e5ff');
+                bgFxRef.current?.pulse('#00e5ff', 0.9);
+                soundEngine.playMilestone(1);
+              } else if (milestone === 2) {
+                playerFxRef.current?.triggerMilestone('HALFWAY!', '20 LINES LEFT', '#c048ff');
+                bgFxRef.current?.pulse('#c048ff', 1.0);
+                soundEngine.playMilestone(2);
+              } else if (milestone === 3) {
+                playerFxRef.current?.triggerMilestone('FINAL 10!', 'LAST SPRINT!', '#ffd600');
+                bgFxRef.current?.pulse('#ffd600', 1.15);
+                soundEngine.playMilestone(3);
+                soundEngine.setBgmLevel(10); // Boost BGM tempo for final 10 lines
+              }
+            } else if (remaining <= 5 && remaining > 0) {
+              soundEngine.playFinalTick(remaining);
+              bgFxRef.current?.pulse('#ffd600', 0.55);
+            }
           }
         }
       },

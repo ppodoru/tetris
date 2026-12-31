@@ -521,6 +521,153 @@
   animation: dangerPulse 0.8s ease-in-out infinite;
 }
 
+.canvas-stage.sprint-hot-border {
+  border-color: rgba(0, 229, 255, 0.72);
+  box-shadow:
+    0 0 28px rgba(0, 229, 255, 0.25),
+    0 22px 60px rgba(0, 0, 0, 0.68);
+}
+
+.canvas-stage.sprint-finale-border {
+  border-color: rgba(255, 214, 0, 0.92);
+  box-shadow:
+    0 0 38px rgba(255, 214, 0, 0.42),
+    0 22px 60px rgba(0, 0, 0, 0.68);
+  animation: finaleBorderPulse 0.65s ease-in-out infinite;
+}
+
+/* ================= 40L SPRINT PROGRESS HUD BAR ================= */
+.sprint-hud-bar {
+  width: 100%;
+  max-width: 540px;
+  padding: 8px 12px 9px;
+  border-radius: 12px;
+  background: rgba(12, 18, 36, 0.88);
+  border: 1px solid rgba(0, 229, 255, 0.34);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.25s, box-shadow 0.25s;
+}
+
+.sprint-hud-bar.finale-10 {
+  border-color: rgba(0, 229, 255, 0.72);
+  box-shadow: 0 0 22px rgba(0, 229, 255, 0.22);
+}
+
+.sprint-hud-bar.finale-5 {
+  border-color: rgba(255, 214, 0, 0.88);
+  background: linear-gradient(135deg, rgba(40, 28, 10, 0.9), rgba(16, 18, 36, 0.92));
+  box-shadow: 0 0 28px rgba(255, 214, 0, 0.32);
+}
+
+.sprint-hud-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sprint-left-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.sprint-left-count strong {
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 1.35rem;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--accent-cyan);
+  text-shadow: 0 0 12px rgba(0, 229, 255, 0.45);
+}
+
+.sprint-hud-bar.finale-5 .sprint-left-count strong {
+  color: var(--accent-gold);
+  text-shadow: 0 0 16px rgba(255, 214, 0, 0.7);
+}
+
+.sprint-left-count span {
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 1.3px;
+  color: var(--text-muted);
+}
+
+.sprint-hud-bar.finale-5 .sprint-left-count span {
+  color: #ffe066;
+}
+
+.sprint-right-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #dce6ff;
+}
+
+.sprint-pps-pill {
+  font-size: 0.68rem;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--accent-cyan);
+}
+
+.sprint-track {
+  position: relative;
+  width: 100%;
+  height: 11px;
+  border-radius: 999px;
+  background: rgba(5, 8, 18, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.sprint-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0095ff, #00e5ff, #00e676);
+  box-shadow: 0 0 14px rgba(0, 229, 255, 0.55);
+  transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sprint-hud-bar.finale-10 .sprint-fill {
+  background: linear-gradient(90deg, #00e5ff, #c048ff, #ffd600);
+  box-shadow: 0 0 18px rgba(192, 72, 255, 0.65);
+}
+
+.sprint-hud-bar.finale-5 .sprint-fill {
+  background: linear-gradient(90deg, #ff9500, #ffd600, #ffffff);
+  box-shadow: 0 0 22px rgba(255, 214, 0, 0.85);
+}
+
+.sprint-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: rgba(255, 255, 255, 0.32);
+  pointer-events: none;
+}
+
+@keyframes finaleBorderPulse {
+  0%,
+  100% {
+    border-color: rgba(255, 214, 0, 0.65);
+    box-shadow: 0 0 24px rgba(255, 214, 0, 0.28), 0 22px 60px rgba(0, 0, 0, 0.68);
+  }
+  50% {
+    border-color: rgba(255, 240, 120, 1);
+    box-shadow: 0 0 42px rgba(255, 214, 0, 0.58), 0 22px 60px rgba(0, 0, 0, 0.68);
+  }
+}
+
 .garbage-meter-track {
   position: relative;
   width: 12px;
@@ -3689,6 +3836,32 @@ kbd {
     gap: 3px;
     border-radius: 10px;
     max-width: calc(100vw - 134px);
+  }
+
+  .sprint-hud-bar {
+    padding: 5px 10px 6px;
+    gap: 4px;
+    border-radius: 10px;
+  }
+
+  .sprint-left-count strong {
+    font-size: 1.12rem;
+  }
+
+  .sprint-left-count span {
+    font-size: 0.6rem;
+  }
+
+  .sprint-right-meta {
+    font-size: 0.72rem;
+  }
+
+  .sprint-track {
+    height: 9px;
+  }
+
+  .board-wrapper:has(.sprint-hud-bar) .canvas-inner {
+    height: min(67dvh, calc((100vw - 164px) * 2), 540px);
   }
 
   .canvas-inner {
