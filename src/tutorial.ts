@@ -1229,6 +1229,113 @@ function guideWallTSpinMini(engine: TetrisEngine, wall: 'left' | 'right'): LiveC
       };
 }
 
+// Reusable live coach for Field-Step T-Spin Mini Single (left/right mid-board step kick)
+function guideFieldStepTSpinMini(
+  engine: TetrisEngine,
+  cx: number,
+  bumpSide: 'right' | 'left'
+): LiveCoachPrompt {
+  const p = engine.currentPiece;
+  if (!p || p.type !== 'T') {
+    return {
+      action: 'free',
+      symbol: '↻',
+      title: '상단 ↻ 버튼으로 다시 시도!',
+      pcCue: '상단 ↻ 버튼',
+      mobileCue: '상단 ↻ 버튼',
+      accent: 'pink',
+    };
+  }
+
+  const finalX = cx - 1;
+  if (p.rotation === 0 && p.x === finalX && p.y >= 18) {
+    return {
+      action: 'hardDrop',
+      symbol: '⤓',
+      title: '계단 킥 성공! 내려놓기!',
+      pcCue: 'Space 키',
+      mobileCue: '아래로 플릭 ↓',
+      accent: 'green',
+    };
+  }
+
+  const entryRot = bumpSide === 'right' ? 1 : 3;
+  if (p.rotation !== entryRot) {
+    return bumpSide === 'right'
+      ? {
+          action: 'rotateCW',
+          symbol: '↻',
+          title: '먼저 세로(ㅏ)로 회전!',
+          pcCue: '↑ 키 1번',
+          mobileCue: '화면 탭 (↻)',
+          accent: 'purple',
+          highlightTapSide: 'right',
+        }
+      : {
+          action: 'rotateCCW',
+          symbol: '↺',
+          title: '먼저 세로(ㅓ)로 회전!',
+          pcCue: 'Z 키 1번',
+          mobileCue: '두 손가락 탭 (↺)',
+          accent: 'purple',
+          highlightTapSide: 'left',
+        };
+  }
+
+  const targetX = bumpSide === 'right' ? cx - 2 : cx;
+  if (p.x < targetX) {
+    return {
+      action: 'right',
+      symbol: '→',
+      title: '계단 홈 입구로 오른쪽 이동',
+      pcCue: '→ 키',
+      mobileCue: '오른쪽으로 드래그',
+      accent: 'cyan',
+    };
+  }
+  if (p.x > targetX) {
+    return {
+      action: 'left',
+      symbol: '←',
+      title: '계단 홈 입구로 왼쪽 이동',
+      pcCue: '← 키',
+      mobileCue: '왼쪽으로 드래그',
+      accent: 'cyan',
+    };
+  }
+
+  if (!engine.isTouchingGround()) {
+    return {
+      action: 'down',
+      symbol: '↓',
+      title: '바닥까지 천천히 내리기!',
+      pcCue: '↓ 키 꾹 (Space 금지!)',
+      mobileCue: '천천히 아래로 드래그',
+      accent: 'gold',
+    };
+  }
+
+  return bumpSide === 'right'
+    ? {
+        action: 'rotateCCW',
+        symbol: '↺',
+        title: '지금 반시계 회전! (필드 Mini!)',
+        pcCue: 'Z 키 1번!',
+        mobileCue: '두 손가락 탭 (↺)!',
+        accent: 'purple',
+        highlightTapSide: 'left',
+      }
+    : {
+        action: 'rotateCW',
+        symbol: '↻',
+        title: '지금 시계 회전! (필드 Mini!)',
+        pcCue: '↑ 키 1번!',
+        mobileCue: '화면 탭 (↻)!',
+        accent: 'purple',
+        highlightTapSide: 'right',
+      };
+}
+
 export function generateDrillScenario(
   lastCategory?: DrillCategory,
   filter: DrillFilter = 'all'
@@ -1269,7 +1376,7 @@ export function generateRushWaveScenario(
 // Deterministic builder (also verifies every archetype & mirror in automated tests!)
 export function createDrillScenarioBySpec(
   category: DrillCategory,
-  forcedVariant?: { cx?: number; mirror?: boolean }
+  forcedVariant?: { cx?: number; mirror?: boolean; variant?: 'wall' | 'field' }
 ): DrillScenario {
   const uid = drillUidCounter++;
   const seed = uid;
@@ -1733,9 +1840,87 @@ export function createDrillScenarioBySpec(
     };
   }
 
-  // 8. Real Wall T-Spin Mini Single (B2B Preserver!)
+  // 8. Real T-Spin Mini Single (Wall Left/Right + Mid-Board Field Step Left/Right!)
   if (category === 'tspin-mini') {
+    const mode = forcedVariant?.variant ?? (Math.random() < 0.5 ? 'wall' : 'field');
     const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+
+    if (mode === 'field') {
+      const cx = forcedVariant?.cx ?? pickRandom([3, 4, 5, 6]);
+      if (!mirror) {
+        // Right bump at (cx+1, 18), left pillar at (cx-2, 18); T (rot 1 ㅏ) at (cx-2, 17) -> CCW kick [+1,-1] -> (cx-1, 18)
+        const row18Holes = [cx - 1, cx];
+        // Ensure row 18 doesn't clear by keeping at least one extra distant hole
+        const extraHole = cx <= 4 ? 9 : 0;
+        if (!row18Holes.includes(extraHole) && extraHole !== cx - 2 && extraHole !== cx + 1) {
+          row18Holes.push(extraHole);
+        }
+        const buildGrid = () =>
+          makeGrid([
+            makeRealisticRow(row18Holes, seed + 1),
+            makeRealisticRow([cx - 1, cx, cx + 1], seed + 2),
+          ]);
+        return {
+          uid,
+          category,
+          badge: 'MINI · 필드 ↺',
+          title: '필드 계단 T-Spin Mini (↺)',
+          subtitle: '중앙 계단 옆에 세로(ㅏ)로 내린 뒤 반시계 꺾기! (B2B 유지)',
+          goalLabel: 'FIELD T-SPIN MINI',
+          buildGrid,
+          queue: ['T', 'I', 'O', 'L', 'J', 'S'],
+          getTargetCells: () => [
+            { x: cx, y: 18 },
+            { x: cx - 1, y: 19 },
+            { x: cx, y: 19 },
+            { x: cx + 1, y: 19 },
+          ],
+          getLivePrompt: (engine) => guideFieldStepTSpinMini(engine, cx, 'right'),
+          checkComplete: (_engine, lastClear) =>
+            Boolean(lastClear && (lastClear.isTSpinMini || lastClear.isTSpin) && lastClear.lines >= 1),
+          checkFailed: (engine, lastClear) =>
+            engine.isGameOver ||
+            (engine.piecesPlaced >= 1 &&
+              !(lastClear && (lastClear.isTSpinMini || lastClear.isTSpin) && lastClear.lines >= 1)),
+        };
+      }
+
+      // Left bump at (cx-1, 18), right pillar at (cx+2, 18); T (rot 3 ㅓ) at (cx, 17) -> CW kick [-1,-1] -> (cx-1, 18)
+      const row18Holes = [cx, cx + 1];
+      const extraHole = cx <= 4 ? 9 : 0;
+      if (!row18Holes.includes(extraHole) && extraHole !== cx - 1 && extraHole !== cx + 2) {
+        row18Holes.push(extraHole);
+      }
+      const buildGrid = () =>
+        makeGrid([
+          makeRealisticRow(row18Holes, seed + 1),
+          makeRealisticRow([cx - 1, cx, cx + 1], seed + 2),
+        ]);
+      return {
+        uid,
+        category,
+        badge: 'MINI · 필드 ↻',
+        title: '필드 계단 T-Spin Mini (↻)',
+        subtitle: '중앙 계단 옆에 세로(ㅓ)로 내린 뒤 시계 꺾기! (B2B 유지)',
+        goalLabel: 'FIELD T-SPIN MINI',
+        buildGrid,
+        queue: ['T', 'I', 'O', 'L', 'J', 'S'],
+        getTargetCells: () => [
+          { x: cx, y: 18 },
+          { x: cx - 1, y: 19 },
+          { x: cx, y: 19 },
+          { x: cx + 1, y: 19 },
+        ],
+        getLivePrompt: (engine) => guideFieldStepTSpinMini(engine, cx, 'left'),
+        checkComplete: (_engine, lastClear) =>
+          Boolean(lastClear && (lastClear.isTSpinMini || lastClear.isTSpin) && lastClear.lines >= 1),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced >= 1 &&
+            !(lastClear && (lastClear.isTSpinMini || lastClear.isTSpin) && lastClear.lines >= 1)),
+      };
+    }
+
     if (!mirror) {
       // Left wall: T (rot 1 ㅏ) at x=-1, y=17 -> CCW (1->0 kick #2 [+1,-1]) -> rot 0 at (0, 18)
       const buildGrid = () =>

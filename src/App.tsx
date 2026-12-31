@@ -1945,7 +1945,7 @@ function App() {
     const pointerInfo = activePointersRef.current.get(e.pointerId);
     activePointersRef.current.delete(e.pointerId);
 
-    // Complete 2-finger tap -> 180-degree rotation
+    // Complete 2-finger tap: default -> CCW (↺), when Two-Way Rotate is ON -> 180° rotation
     if (twoFingerStateRef.current.active) {
       if (
         !twoFingerStateRef.current.triggered &&
@@ -1954,7 +1954,7 @@ function App() {
         Math.hypot(e.clientX - pointerInfo.startX, e.clientY - pointerInfo.startY) < 24
       ) {
         twoFingerStateRef.current.triggered = true;
-        runTouchAction('rotate180');
+        runTouchAction(visualSettings.mobileTwoWayRotate ? 'rotate180' : 'rotateCCW');
       }
       if (activePointersRef.current.size === 0) {
         twoFingerStateRef.current = { active: false, triggered: false, startedAt: 0 };
@@ -2702,11 +2702,14 @@ function App() {
                 <>
                   <span>좌탭 ↺</span>
                   <span>우탭 ↻</span>
+                  <span>2손가락 180°</span>
                 </>
               ) : (
-                <span>탭 회전 ↻</span>
+                <>
+                  <span>탭 ↻</span>
+                  <span>2손가락 ↺</span>
+                </>
               )}
-              <span>2손가락 180°</span>
               <span>드래그 이동</span>
               <span>↓플릭 드롭</span>
               <span>↑홀드</span>
