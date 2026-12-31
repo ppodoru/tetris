@@ -2506,12 +2506,17 @@ kbd {
 }
 
 .game-container.tutorial-layout .board-container {
+  height: 100%;
   max-height: 100%;
   align-items: center;
 }
 
+.game-container.tutorial-layout .canvas-stage {
+  max-height: 100%;
+}
+
 .game-container.tutorial-layout .canvas-inner {
-  height: clamp(360px, calc(100dvh - 284px), 780px);
+  height: clamp(320px, calc(100dvh - 336px), 760px);
 }
 
 .tutorial-topbar-wrap {
@@ -4664,7 +4669,7 @@ kbd {
   }
 
   .game-container.tutorial-layout .canvas-inner {
-    height: min(calc(100dvh - 236px), calc((100vw - 164px) * 2), 520px);
+    height: min(calc(100dvh - 256px), calc((100vw - 164px) * 2), 510px);
   }
 
   .garbage-meter-track {
