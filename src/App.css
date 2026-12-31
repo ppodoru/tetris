@@ -2479,8 +2479,39 @@ kbd {
 /* ================= INTERACTIVE TRAINING DOJO (BASIC / ADV / INFINITE DRILL) ================= */
 .game-container.tutorial-layout {
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
+  align-items: center;
   gap: 8px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.game-container.tutorial-layout .player-side {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  width: 100%;
+  justify-content: center;
+}
+
+.game-container.tutorial-layout .board-wrapper {
+  height: 100%;
+  max-height: 100%;
+  justify-content: center;
+}
+
+/* Top dojo bar already displays the mode/stage badge & title — hide duplicate header for more board height */
+.game-container.tutorial-layout .board-header-bar {
+  display: none;
+}
+
+.game-container.tutorial-layout .board-container {
+  max-height: 100%;
+  align-items: center;
+}
+
+.game-container.tutorial-layout .canvas-inner {
+  height: clamp(380px, calc(100dvh - 258px), 800px);
 }
 
 .tutorial-topbar-wrap {
@@ -2747,9 +2778,10 @@ kbd {
 }
 
 /* FLOATING REAL-TIME ON-BOARD COACH PILL */
+/* Positioned below spawn rows (row 0-1) so newly spawned pieces are never covered */
 .onboard-coach-pill {
   position: absolute;
-  top: 10px;
+  top: 13%;
   left: 8px;
   right: 8px;
   z-index: 15;
@@ -2757,11 +2789,11 @@ kbd {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 8px 11px;
+  padding: 7px 11px;
   border-radius: 12px;
-  background: rgba(8, 13, 28, 0.9);
+  background: rgba(8, 13, 28, 0.86);
   border: 1.5px solid rgba(0, 229, 255, 0.65);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6), 0 0 18px rgba(0, 229, 255, 0.24);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55), 0 0 18px rgba(0, 229, 255, 0.24);
   animation: coachPulse 1.6s ease-in-out infinite;
 }
 
@@ -4225,7 +4257,7 @@ kbd {
   }
 
   .onboard-coach-pill {
-    top: 8px;
+    top: 13%;
     left: 6px;
     right: 6px;
     padding: 6px 9px;
@@ -4590,8 +4622,8 @@ kbd {
     border-radius: 7px;
   }
 
-  .tutorial-layout .canvas-inner {
-    height: min(68dvh, calc((100vw - 164px) * 2), 540px);
+  .game-container.tutorial-layout .canvas-inner {
+    height: min(calc(100dvh - 208px), calc((100vw - 164px) * 2), 540px);
   }
 
   .garbage-meter-track {
