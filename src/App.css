@@ -2511,7 +2511,7 @@ kbd {
 }
 
 .game-container.tutorial-layout .canvas-inner {
-  height: clamp(380px, calc(100dvh - 258px), 800px);
+  height: clamp(360px, calc(100dvh - 284px), 780px);
 }
 
 .tutorial-topbar-wrap {
@@ -2675,6 +2675,38 @@ kbd {
   background: rgba(255, 255, 255, 0.06);
   border-color: rgba(255, 255, 255, 0.22);
   color: var(--text-muted);
+}
+
+.drill-filter-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.drill-filter-chip {
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(130, 170, 245, 0.2);
+  background: rgba(9, 14, 29, 0.8);
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: all 0.15s;
+}
+
+.drill-filter-chip:hover {
+  color: #fff;
+  border-color: rgba(0, 229, 255, 0.4);
+}
+
+.drill-filter-chip.active {
+  background: rgba(0, 229, 255, 0.18);
+  border-color: rgba(0, 229, 255, 0.62);
+  color: #e2fcff;
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.18);
 }
 
 .tut-badge.adv {
@@ -4232,6 +4264,15 @@ kbd {
     font-size: 0.68rem;
   }
 
+  .drill-filter-row {
+    gap: 4px;
+  }
+
+  .drill-filter-chip {
+    padding: 3px 4px;
+    font-size: 0.62rem;
+  }
+
   .tut-nav-btn {
     width: 30px;
     height: 30px;
@@ -4623,7 +4664,7 @@ kbd {
   }
 
   .game-container.tutorial-layout .canvas-inner {
-    height: min(calc(100dvh - 208px), calc((100vw - 164px) * 2), 540px);
+    height: min(calc(100dvh - 236px), calc((100vw - 164px) * 2), 520px);
   }
 
   .garbage-meter-track {

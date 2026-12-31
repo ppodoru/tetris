@@ -64,6 +64,7 @@ import {
   loadDrillStats,
   markTutorialStepCompleted,
   saveDrillStats,
+  type DrillFilter,
   type DrillScenario,
   type DrillStats,
   type TrainingTrack,
@@ -159,6 +160,7 @@ function App() {
     loadCompletedTutorialIds
   );
   const [drillScenario, setDrillScenario] = useState<DrillScenario | null>(null);
+  const [drillFilter, setDrillFilter] = useState<DrillFilter>('all');
   const [drillHintsOn, setDrillHintsOn] = useState(true);
   const [drillStreak, setDrillStreak] = useState(0);
   const [drillStats, setDrillStats] = useState<DrillStats>(loadDrillStats);
@@ -170,12 +172,15 @@ function App() {
   const tutorialStepIdxRef = useRef(0);
   const isTutorialClearedRef = useRef(false);
   const drillScenarioRef = useRef<DrillScenario | null>(null);
+  const drillFilterRef = useRef<DrillFilter>('all');
   const drillStreakRef = useRef(0);
   const drillStatsRef = useRef<DrillStats>(drillStats);
   const drillOutcomeRef = useRef<'playing' | 'success' | 'fail'>('playing');
   const drillStartedAtRef = useRef<number>(0);
   const drillAutoNextTimerRef = useRef<number | null>(null);
-  const startDrillRef = useRef<(scenario?: DrillScenario, resetStreak?: boolean) => void>(() => {});
+  const startDrillRef = useRef<
+    (scenario?: DrillScenario, resetStreak?: boolean, overrideFilter?: DrillFilter) => void
+  >(() => {});
 
   // Networking & lobby state
   const [opponentName, setOpponentName] = useState('');
@@ -264,6 +269,10 @@ function App() {
   useEffect(() => {
     drillScenarioRef.current = drillScenario;
   }, [drillScenario]);
+
+  useEffect(() => {
+    drillFilterRef.current = drillFilter;
+  }, [drillFilter]);
 
   useEffect(() => {
     drillStreakRef.current = drillStreak;
@@ -478,15 +487,18 @@ function App() {
 
   // Launch or continue Infinite T-Spin Practice Drill
   const startDrill = useCallback(
-    (existingScenario?: DrillScenario, resetStreak = false) => {
+    (existingScenario?: DrillScenario, resetStreak = false, overrideFilter?: DrillFilter) => {
       clearDrillAutoNext();
       clearInputTimers();
-      const scenario = existingScenario ?? generateDrillScenario(drillScenarioRef.current?.category);
+      const activeFilter = overrideFilter ?? drillFilterRef.current;
+      const scenario =
+        existingScenario ??
+        generateDrillScenario(drillScenarioRef.current?.category, activeFilter);
 
       playerEngine.loadScenario({
         grid: scenario.buildGrid(),
         queue: scenario.queue,
-        holdPiece: null,
+        holdPiece: scenario.holdPiece ?? null,
         garbageQueue: [],
       });
       cpuEngine.reset();
@@ -2198,6 +2210,12 @@ function App() {
                 }
                 onOpenGuideModal={() => setIsAttackGuideOpen(true)}
                 drillScenario={drillScenario}
+                drillFilter={drillFilter}
+                onSelectDrillFilter={(nextFilter) => {
+                  setDrillFilter(nextFilter);
+                  drillFilterRef.current = nextFilter;
+                  startDrill(undefined, false, nextFilter);
+                }}
                 drillHintsOn={drillHintsOn}
                 onToggleDrillHints={() => setDrillHintsOn((v) => !v)}
                 drillStreak={drillStreak}

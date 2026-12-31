@@ -3,6 +3,8 @@ import {
   ADVANCED_TUTORIAL_STEPS,
   ATTACK_TABLE,
   BASIC_TUTORIAL_STEPS,
+  DRILL_FILTERS,
+  type DrillFilter,
   type DrillScenario,
   type DrillStats,
   type TrainingTrack,
@@ -31,6 +33,8 @@ interface TutorialTopBarProps {
   onOpenGuideModal: () => void;
   // Drill mode props
   drillScenario: DrillScenario | null;
+  drillFilter: DrillFilter;
+  onSelectDrillFilter: (filter: DrillFilter) => void;
   drillHintsOn: boolean;
   onToggleDrillHints: () => void;
   drillStreak: number;
@@ -49,6 +53,8 @@ export const TutorialTopBar: React.FC<TutorialTopBarProps> = ({
   onRetryStep,
   onOpenGuideModal,
   drillScenario,
+  drillFilter,
+  onSelectDrillFilter,
   drillHintsOn,
   onToggleDrillHints,
   drillStreak,
@@ -223,6 +229,22 @@ export const TutorialTopBar: React.FC<TutorialTopBarProps> = ({
               <IconSwords size={15} />
             </button>
           </div>
+        </div>
+      )}
+
+      {/* ROW 3 (DRILL ONLY): FOCUS FILTER CHIPS */}
+      {track === 'drill' && (
+        <div className="drill-filter-row" role="group" aria-label="드릴 유형 필터">
+          {DRILL_FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              className={`drill-filter-chip ${drillFilter === f.id ? 'active' : ''}`}
+              onClick={() => onSelectDrillFilter(f.id)}
+            >
+              {f.label}
+            </button>
+          ))}
         </div>
       )}
     </div>

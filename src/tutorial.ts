@@ -49,7 +49,54 @@ export interface TutorialStep {
   checkComplete: (engine: TetrisEngine, lastClear: ClearEvent | null) => boolean;
 }
 
-export type DrillCategory = 'tsd-cw' | 'tsd-ccw' | 'setup-tsd' | 'tst';
+export type DrillCategory =
+  | 'tsd-cw'
+  | 'tsd-ccw'
+  | 'setup-sz'
+  | 'setup-lj'
+  | 'donate-tsd'
+  | 'hold-tsd'
+  | 'tspin-single'
+  | 'tspin-mini'
+  | 'b2b-chain'
+  | 'tst';
+
+export type DrillFilter = 'all' | 'basics' | 'setup' | 'pro';
+
+export const DRILL_FILTERS: Array<{ id: DrillFilter; label: string; categories: DrillCategory[] }> =
+  [
+    {
+      id: 'all',
+      label: '전체 (10종)',
+      categories: [
+        'tsd-cw',
+        'tsd-ccw',
+        'setup-sz',
+        'setup-lj',
+        'donate-tsd',
+        'hold-tsd',
+        'tspin-single',
+        'tspin-mini',
+        'b2b-chain',
+        'tst',
+      ],
+    },
+    {
+      id: 'basics',
+      label: 'TSD·Mini·Hold',
+      categories: ['tsd-cw', 'tsd-ccw', 'hold-tsd', 'tspin-single', 'tspin-mini'],
+    },
+    {
+      id: 'setup',
+      label: '지붕 제작',
+      categories: ['setup-sz', 'setup-lj', 'donate-tsd'],
+    },
+    {
+      id: 'pro',
+      label: 'TST·연속B2B',
+      categories: ['tst', 'b2b-chain'],
+    },
+  ];
 
 export interface DrillScenario {
   uid: number;
@@ -60,6 +107,7 @@ export interface DrillScenario {
   goalLabel: string;
   buildGrid: () => (string | null)[][];
   queue: PieceType[];
+  holdPiece?: PieceType | null;
   getTargetCells: (engine: TetrisEngine) => TargetCell[];
   getLivePrompt: (engine: TetrisEngine) => LiveCoachPrompt;
   checkComplete: (engine: TetrisEngine, lastClear: ClearEvent | null) => boolean;
@@ -106,15 +154,6 @@ function makeGrid(bottomRows: string[]): (string | null)[][] {
     }
   });
   return grid;
-}
-
-function makeRowWithHoles(holes: number[], fill = 'G'): string {
-  const holeSet = new Set(holes);
-  let row = '';
-  for (let x = 0; x < COLS; x++) {
-    row += holeSet.has(x) ? '.' : fill;
-  }
-  return row;
 }
 
 // Actual occupied column bounds of a piece (independent of rotation matrix padding)
@@ -1034,7 +1073,7 @@ export function getStepsForTrack(track: 'basic' | 'advanced'): TutorialStep[] {
 }
 
 /* ============================================================================
- * TRACK 3: INFINITE T-SPIN PRACTICE DRILL GENERATOR
+ * TRACK 3: INFINITE T-SPIN PRACTICE DRILL GENERATOR (10 REALISTIC ARCHETYPES)
  * ============================================================================ */
 let drillUidCounter = 1;
 
@@ -1042,35 +1081,185 @@ function pickRandom<T>(items: T[]): T {
   return items[Math.floor(Math.random() * items.length)];
 }
 
-export function generateDrillScenario(lastCategory?: DrillCategory): DrillScenario {
-  const categories: DrillCategory[] = ['tsd-cw', 'tsd-ccw', 'setup-tsd', 'tst'];
-  // Avoid repeating the exact same category twice in a row when possible
-  const pool = lastCategory ? categories.filter((c) => c !== lastCategory) : categories;
+const TERRAIN_PALETTE = ['J', 'L', 'S', 'Z', 'I', 'O', 'G'];
+
+// Paint a realistic multicolored battle board row while preserving exact holes
+function makeRealisticRow(holes: number[], seed: number, mixColors = true): string {
+  const holeSet = new Set(holes);
+  let row = '';
+  for (let x = 0; x < COLS; x++) {
+    if (holeSet.has(x)) {
+      row += '.';
+    } else if (!mixColors) {
+      row += 'G';
+    } else {
+      // Group adjacent 2-3 blocks with same piece color to look like real stacked pieces
+      const bucket = Math.floor((x + seed) / 2);
+      row += TERRAIN_PALETTE[(bucket + seed * 3) % TERRAIN_PALETTE.length];
+    }
+  }
+  return row;
+}
+
+// Build an optional rugged top-layer terrain row strictly outside safeCols (never blocks entry!)
+function makeTopDecorationRow(safeCols: number[], seed: number): string {
+  const safeSet = new Set(safeCols);
+  let row = '';
+  let placed = 0;
+  for (let x = 0; x < COLS; x++) {
+    if (!safeSet.has(x) && (x + seed) % 3 !== 0 && placed < 4) {
+      row += TERRAIN_PALETTE[(x + seed) % TERRAIN_PALETTE.length];
+      placed++;
+    } else {
+      row += '.';
+    }
+  }
+  return row;
+}
+
+// Reusable live coach for Wall T-Spin Mini Single (left wall: rot 1 -> CCW; right wall: rot 3 -> CW)
+function guideWallTSpinMini(engine: TetrisEngine, wall: 'left' | 'right'): LiveCoachPrompt {
+  const p = engine.currentPiece;
+  if (!p || p.type !== 'T') {
+    return {
+      action: 'free',
+      symbol: '↻',
+      title: '상단 ↻ 버튼으로 다시 시도!',
+      pcCue: '상단 ↻ 버튼',
+      mobileCue: '상단 ↻ 버튼',
+      accent: 'pink',
+    };
+  }
+
+  const finalX = wall === 'left' ? 0 : 7;
+  // Already wall-kicked into rot 0 at y = 18 -> lock it!
+  if (p.rotation === 0 && p.x === finalX && p.y >= 18) {
+    return {
+      action: 'hardDrop',
+      symbol: '⤓',
+      title: '벽차기 성공! 내려놓기!',
+      pcCue: 'Space 키',
+      mobileCue: '아래로 플릭 ↓',
+      accent: 'green',
+    };
+  }
+
+  const entryRot = wall === 'left' ? 1 : 3;
+  if (p.rotation !== entryRot) {
+    return wall === 'left'
+      ? {
+          action: 'rotateCW',
+          symbol: '↻',
+          title: '먼저 세로(ㅏ)로 회전!',
+          pcCue: '↑ 키 1번',
+          mobileCue: '오른쪽 화면 탭',
+          accent: 'purple',
+          highlightTapSide: 'right',
+        }
+      : {
+          action: 'rotateCCW',
+          symbol: '↺',
+          title: '먼저 세로(ㅓ)로 회전!',
+          pcCue: 'Z 키 1번',
+          mobileCue: '왼쪽 화면 탭',
+          accent: 'purple',
+          highlightTapSide: 'left',
+        };
+  }
+
+  const { minCol, maxCol } = getPieceColBounds(p);
+  if (wall === 'left' && minCol > 0) {
+    return {
+      action: 'left',
+      symbol: '←',
+      title: '왼쪽 벽 끝까지 밀착!',
+      pcCue: '← 키로 끝까지',
+      mobileCue: '왼쪽 끝으로 드래그',
+      accent: 'cyan',
+    };
+  }
+  if (wall === 'right' && maxCol < 9) {
+    return {
+      action: 'right',
+      symbol: '→',
+      title: '오른쪽 벽 끝까지 밀착!',
+      pcCue: '→ 키로 끝까지',
+      mobileCue: '오른쪽 끝으로 드래그',
+      accent: 'cyan',
+    };
+  }
+
+  if (!engine.isTouchingGround()) {
+    return {
+      action: 'down',
+      symbol: '↓',
+      title: '바닥까지 천천히 내리기!',
+      pcCue: '↓ 키 꾹 (Space 금지!)',
+      mobileCue: '천천히 아래로 드래그',
+      accent: 'gold',
+    };
+  }
+
+  return wall === 'left'
+    ? {
+        action: 'rotateCCW',
+        symbol: '↺',
+        title: '지금 반시계 회전! (벽차기 Mini!)',
+        pcCue: 'Z 키 1번!',
+        mobileCue: '왼쪽 화면 1번 탭!',
+        accent: 'purple',
+        highlightTapSide: 'left',
+      }
+    : {
+        action: 'rotateCW',
+        symbol: '↻',
+        title: '지금 시계 회전! (벽차기 Mini!)',
+        pcCue: '↑ 키 1번!',
+        mobileCue: '오른쪽 화면 1번 탭!',
+        accent: 'purple',
+        highlightTapSide: 'right',
+      };
+}
+
+export function generateDrillScenario(
+  lastCategory?: DrillCategory,
+  filter: DrillFilter = 'all'
+): DrillScenario {
+  const filterDef = DRILL_FILTERS.find((f) => f.id === filter) ?? DRILL_FILTERS[0];
+  const categories = filterDef.categories;
+  const pool =
+    lastCategory && categories.length > 1
+      ? categories.filter((c) => c !== lastCategory)
+      : categories;
   const category = pickRandom(pool);
   return createDrillScenarioBySpec(category);
 }
 
-// Deterministic builder (also useful for testing all drill archetypes!)
+// Deterministic builder (also verifies every archetype & mirror in automated tests!)
 export function createDrillScenarioBySpec(
   category: DrillCategory,
   forcedVariant?: { cx?: number; mirror?: boolean }
 ): DrillScenario {
   const uid = drillUidCounter++;
+  const seed = uid;
 
+  // 1. TSD CW (Left Overhang + Rugged Real Battle Terrain)
   if (category === 'tsd-cw') {
     const cx = forcedVariant?.cx ?? pickRandom([3, 4, 5, 6]);
     const topHoles = [cx, cx + 1];
     if (cx + 2 < COLS) topHoles.push(cx + 2);
+    const deco = makeTopDecorationRow([cx - 1, cx, cx + 1, cx + 2], seed);
     const buildGrid = () =>
       makeGrid([
-        makeRowWithHoles(topHoles),
-        makeRowWithHoles([cx - 1, cx, cx + 1]),
-        makeRowWithHoles([cx]),
+        deco,
+        makeRealisticRow(topHoles, seed + 1),
+        makeRealisticRow([cx - 1, cx, cx + 1], seed + 2),
+        makeRealisticRow([cx], seed + 3),
       ]);
     return {
       uid,
       category,
-      badge: 'DRILL · TSD ↻',
+      badge: 'TSD · 시계 ↻',
       title: 'T-Spin Double (시계 ↻)',
       subtitle: '왼쪽 지붕 아래로 T를 끼워 2줄 클리어',
       goalLabel: 'T-SPIN DOUBLE',
@@ -1086,20 +1275,23 @@ export function createDrillScenarioBySpec(
     };
   }
 
+  // 2. TSD CCW (Right Overhang + Rugged Real Battle Terrain)
   if (category === 'tsd-ccw') {
     const cx = forcedVariant?.cx ?? pickRandom([3, 4, 5, 6]);
     const topHoles = [cx - 1, cx];
     if (cx - 2 >= 0) topHoles.push(cx - 2);
+    const deco = makeTopDecorationRow([cx - 2, cx - 1, cx, cx + 1], seed);
     const buildGrid = () =>
       makeGrid([
-        makeRowWithHoles(topHoles),
-        makeRowWithHoles([cx - 1, cx, cx + 1]),
-        makeRowWithHoles([cx]),
+        deco,
+        makeRealisticRow(topHoles, seed + 1),
+        makeRealisticRow([cx - 1, cx, cx + 1], seed + 2),
+        makeRealisticRow([cx], seed + 3),
       ]);
     return {
       uid,
       category,
-      badge: 'DRILL · TSD ↺',
+      badge: 'TSD · 반시계 ↺',
       title: 'T-Spin Double (반시계 ↺)',
       subtitle: '오른쪽 지붕 아래로 T를 반시계 회전',
       goalLabel: 'T-SPIN DOUBLE',
@@ -1115,27 +1307,27 @@ export function createDrillScenarioBySpec(
     };
   }
 
-  if (category === 'setup-tsd') {
+  // 3. Setup Roof with Z/S -> TSD (2-piece)
+  if (category === 'setup-sz') {
     const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
     if (!mirror) {
-      // Z builds left overhang at (cx - 1, 17), then T spins CW
       const cx = forcedVariant?.cx ?? pickRandom([4, 5, 6]);
       const zMinCol = cx - 3;
       const topHoles = [cx - 2, cx - 1, cx, cx + 1];
       if (cx + 2 < COLS) topHoles.push(cx + 2);
       const buildGrid = () =>
         makeGrid([
-          makeRowWithHoles(topHoles),
-          makeRowWithHoles([cx - 1, cx, cx + 1]),
-          makeRowWithHoles([cx]),
+          makeRealisticRow(topHoles, seed + 1),
+          makeRealisticRow([cx - 1, cx, cx + 1], seed + 2),
+          makeRealisticRow([cx], seed + 3),
         ]);
       return {
         uid,
         category,
-        badge: 'DRILL · SETUP',
-        title: '지붕 제작 → TSD (Z + T)',
-        subtitle: 'Z로 왼쪽 지붕을 1칸 덮은 뒤 T-Spin Double!',
-        goalLabel: 'SETUP + TSD',
+        badge: '지붕 · Z+T',
+        title: 'Z 지붕 제작 → TSD',
+        subtitle: 'Z로 왼쪽 지붕을 1칸 덮은 뒤 시계 TSD!',
+        goalLabel: 'Z SETUP + TSD',
         buildGrid,
         queue: ['Z', 'T', 'I', 'O', 'L', 'J'],
         getTargetCells: (engine) =>
@@ -1168,24 +1360,23 @@ export function createDrillScenarioBySpec(
       };
     }
 
-    // S builds right overhang at (cx + 1, 17), then T spins CCW
     const cx = forcedVariant?.cx ?? pickRandom([3, 4, 5]);
     const sMinCol = cx + 1;
     const topHoles = [cx - 1, cx, cx + 1, cx + 2];
     if (cx - 2 >= 0) topHoles.push(cx - 2);
     const buildGrid = () =>
       makeGrid([
-        makeRowWithHoles(topHoles),
-        makeRowWithHoles([cx - 1, cx, cx + 1]),
-        makeRowWithHoles([cx]),
+        makeRealisticRow(topHoles, seed + 1),
+        makeRealisticRow([cx - 1, cx, cx + 1], seed + 2),
+        makeRealisticRow([cx], seed + 3),
       ]);
     return {
       uid,
       category,
-      badge: 'DRILL · SETUP',
-      title: '지붕 제작 → TSD (S + T)',
+      badge: '지붕 · S+T',
+      title: 'S 지붕 제작 → TSD',
       subtitle: 'S로 오른쪽 지붕을 1칸 덮은 뒤 반시계 TSD!',
-      goalLabel: 'SETUP + TSD',
+      goalLabel: 'S SETUP + TSD',
       buildGrid,
       queue: ['S', 'T', 'I', 'O', 'L', 'J'],
       getTargetCells: (engine) =>
@@ -1218,10 +1409,444 @@ export function createDrillScenarioBySpec(
     };
   }
 
-  // category === 'tst'
+  // 4. Setup Roof with L/J (rot 2) -> TSD (Most common real-match roof!)
+  if (category === 'setup-lj') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    if (!mirror) {
+      // L (rot 2: ┌──) at minCol = cx - 3 creates left overhang at (cx - 1, 17)
+      const cx = forcedVariant?.cx ?? pickRandom([4, 5, 6]);
+      const lMinCol = cx - 3;
+      const topHoles = [cx - 3, cx - 2, cx - 1, cx, cx + 1];
+      if (cx + 2 < COLS) topHoles.push(cx + 2);
+      const buildGrid = () =>
+        makeGrid([
+          makeRealisticRow(topHoles, seed + 1),
+          makeRealisticRow([cx - 3, cx - 1, cx, cx + 1], seed + 2),
+          makeRealisticRow([cx], seed + 3),
+        ]);
+      return {
+        uid,
+        category,
+        badge: '지붕 · L+T',
+        title: 'L 눕혀 지붕 제작 → TSD',
+        subtitle: 'L을 180° 돌려 왼쪽 지붕을 덮고 시계 TSD!',
+        goalLabel: 'L SETUP + TSD',
+        buildGrid,
+        queue: ['L', 'T', 'I', 'O', 'J', 'S'],
+        getTargetCells: (engine) =>
+          engine.currentPiece?.type === 'L'
+            ? [
+                { x: lMinCol, y: 17 },
+                { x: lMinCol + 1, y: 17 },
+                { x: lMinCol + 2, y: 17 },
+                { x: lMinCol, y: 18 },
+              ]
+            : getTsdTargetCells(cx, 19),
+        getLivePrompt: (engine) => {
+          const p = engine.currentPiece;
+          if (p?.type === 'L') {
+            return guideSetupPlacement(
+              p,
+              [2],
+              lMinCol,
+              '[1/2] L을 180°(┌──) 회전!',
+              '[1/2] L로 왼쪽 지붕 씌우기!'
+            );
+          }
+          return guideTSpinDouble(engine, cx, 19, 'cw', '2/2');
+        },
+        checkComplete: (_engine, lastClear) =>
+          Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced >= 2 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+      };
+    }
+
+    // J (rot 2: ──┐) at minCol = cx + 1 creates right overhang at (cx + 1, 17)
+    const cx = forcedVariant?.cx ?? pickRandom([3, 4, 5]);
+    const jMinCol = cx + 1;
+    const topHoles = [cx - 1, cx, cx + 1, cx + 2, cx + 3];
+    if (cx - 2 >= 0) topHoles.push(cx - 2);
+    const buildGrid = () =>
+      makeGrid([
+        makeRealisticRow(topHoles, seed + 1),
+        makeRealisticRow([cx - 1, cx, cx + 1, cx + 3], seed + 2),
+        makeRealisticRow([cx], seed + 3),
+      ]);
+    return {
+      uid,
+      category,
+      badge: '지붕 · J+T',
+      title: 'J 눕혀 지붕 제작 → TSD',
+      subtitle: 'J를 180° 돌려 오른쪽 지붕을 덮고 반시계 TSD!',
+      goalLabel: 'J SETUP + TSD',
+      buildGrid,
+      queue: ['J', 'T', 'I', 'O', 'L', 'S'],
+      getTargetCells: (engine) =>
+        engine.currentPiece?.type === 'J'
+          ? [
+              { x: jMinCol, y: 17 },
+              { x: jMinCol + 1, y: 17 },
+              { x: jMinCol + 2, y: 17 },
+              { x: jMinCol + 2, y: 18 },
+            ]
+          : getTsdTargetCells(cx, 19),
+      getLivePrompt: (engine) => {
+        const p = engine.currentPiece;
+        if (p?.type === 'J') {
+          return guideSetupPlacement(
+            p,
+            [2],
+            jMinCol,
+            '[1/2] J를 180°(──┐) 회전!',
+            '[1/2] J로 오른쪽 지붕 씌우기!'
+          );
+        }
+        return guideTSpinDouble(engine, cx, 19, 'ccw', '2/2');
+      },
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 2 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+    };
+  }
+
+  // 5. O-Block Roof Donation -> TSD (No rotation needed for O!)
+  if (category === 'donate-tsd') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    if (!mirror) {
+      const cx = forcedVariant?.cx ?? pickRandom([3, 4, 5, 6]);
+      const oMinCol = cx - 2;
+      const topHoles = [cx - 2, cx - 1, cx, cx + 1];
+      if (cx + 2 < COLS) topHoles.push(cx + 2);
+      const buildGrid = () =>
+        makeGrid([
+          makeRealisticRow(topHoles, seed + 1),
+          makeRealisticRow([cx - 1, cx, cx + 1], seed + 2),
+          makeRealisticRow([cx], seed + 3),
+        ]);
+      return {
+        uid,
+        category,
+        badge: '지붕 · O도네',
+        title: 'O 블록 지붕 도네이션 → TSD',
+        subtitle: 'O를 턱에 1칸 걸쳐 지붕을 만든 뒤 시계 TSD!',
+        goalLabel: 'O DONATE + TSD',
+        buildGrid,
+        queue: ['O', 'T', 'I', 'L', 'J', 'S'],
+        getTargetCells: (engine) =>
+          engine.currentPiece?.type === 'O'
+            ? [
+                { x: oMinCol, y: 16 },
+                { x: oMinCol + 1, y: 16 },
+                { x: oMinCol, y: 17 },
+                { x: oMinCol + 1, y: 17 },
+              ]
+            : getTsdTargetCells(cx, 19),
+        getLivePrompt: (engine) => {
+          const p = engine.currentPiece;
+          if (p?.type === 'O') {
+            return guideSetupPlacement(
+              p,
+              [0, 1, 2, 3],
+              oMinCol,
+              'O 이동',
+              '[1/2] O로 왼쪽 지붕 얹기!'
+            );
+          }
+          return guideTSpinDouble(engine, cx, 19, 'cw', '2/2');
+        },
+        checkComplete: (_engine, lastClear) =>
+          Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced >= 2 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+      };
+    }
+
+    const cx = forcedVariant?.cx ?? pickRandom([3, 4, 5, 6]);
+    const oMinCol = cx + 1;
+    const topHoles = [cx - 1, cx, cx + 1, cx + 2];
+    if (cx - 2 >= 0) topHoles.push(cx - 2);
+    const buildGrid = () =>
+      makeGrid([
+        makeRealisticRow(topHoles, seed + 1),
+        makeRealisticRow([cx - 1, cx, cx + 1], seed + 2),
+        makeRealisticRow([cx], seed + 3),
+      ]);
+    return {
+      uid,
+      category,
+      badge: '지붕 · O도네',
+      title: 'O 블록 지붕 도네이션 → TSD',
+      subtitle: 'O를 오른쪽 턱에 걸쳐 지붕을 만든 뒤 반시계 TSD!',
+      goalLabel: 'O DONATE + TSD',
+      buildGrid,
+      queue: ['O', 'T', 'I', 'L', 'J', 'S'],
+      getTargetCells: (engine) =>
+        engine.currentPiece?.type === 'O'
+          ? [
+              { x: oMinCol, y: 16 },
+              { x: oMinCol + 1, y: 16 },
+              { x: oMinCol, y: 17 },
+              { x: oMinCol + 1, y: 17 },
+            ]
+          : getTsdTargetCells(cx, 19),
+      getLivePrompt: (engine) => {
+        const p = engine.currentPiece;
+        if (p?.type === 'O') {
+          return guideSetupPlacement(
+            p,
+            [0, 1, 2, 3],
+            oMinCol,
+            'O 이동',
+            '[1/2] O로 오른쪽 지붕 얹기!'
+          );
+        }
+        return guideTSpinDouble(engine, cx, 19, 'ccw', '2/2');
+      },
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 2 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+    };
+  }
+
+  // 6. Hold T Swap -> TSD (Realistic Hold Judgment)
+  if (category === 'hold-tsd') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    const cx = forcedVariant?.cx ?? pickRandom([3, 4, 5, 6]);
+    const spinDir: 'cw' | 'ccw' = mirror ? 'ccw' : 'cw';
+    const topHoles = mirror
+      ? [cx - 1, cx, ...(cx - 2 >= 0 ? [cx - 2] : [])]
+      : [cx, cx + 1, ...(cx + 2 < COLS ? [cx + 2] : [])];
+    const deco = makeTopDecorationRow(
+      mirror ? [cx - 2, cx - 1, cx, cx + 1] : [cx - 1, cx, cx + 1, cx + 2],
+      seed
+    );
+    const buildGrid = () =>
+      makeGrid([
+        deco,
+        makeRealisticRow(topHoles, seed + 1),
+        makeRealisticRow([cx - 1, cx, cx + 1], seed + 2),
+        makeRealisticRow([cx], seed + 3),
+      ]);
+    return {
+      uid,
+      category,
+      badge: `HOLD · TSD ${mirror ? '↺' : '↻'}`,
+      title: `Hold로 T 꺼내 TSD (${mirror ? '↺' : '↻'})`,
+      subtitle: 'Hold 칸에 대기 중인 T를 즉시 꺼내 4줄 공격!',
+      goalLabel: 'HOLD + TSD',
+      buildGrid,
+      queue: ['O', 'I', 'L', 'J', 'S', 'Z'],
+      holdPiece: 'T',
+      getTargetCells: () => getTsdTargetCells(cx, 19),
+      getLivePrompt: (engine) => {
+        const p = engine.currentPiece;
+        if (p && p.type !== 'T' && engine.canHold) {
+          return {
+            action: 'hold',
+            symbol: '↑',
+            title: '[1/2] Hold로 T 블록 꺼내기!',
+            pcCue: 'Shift 또는 C 키',
+            mobileCue: '위로 스와이프 ↑',
+            accent: 'gold',
+            highlightHold: true,
+          };
+        }
+        return guideTSpinDouble(engine, cx, 19, spinDir, '2/2');
+      },
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 1 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+    };
+  }
+
+  // 7. Realistic T-Spin Single (+2 Attack with 1-line clear + B2B!)
+  if (category === 'tspin-single') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    const cx = forcedVariant?.cx ?? pickRandom([3, 4, 5, 6]);
+    const spinDir: 'cw' | 'ccw' = mirror ? 'ccw' : 'cw';
+    const extraBottomHole = cx <= 4 ? 9 : 0;
+    const topHoles = mirror
+      ? [cx - 1, cx, ...(cx - 2 >= 0 ? [cx - 2] : [])]
+      : [cx, cx + 1, ...(cx + 2 < COLS ? [cx + 2] : [])];
+    const buildGrid = () =>
+      makeGrid([
+        makeRealisticRow(topHoles, seed + 1),
+        makeRealisticRow([cx - 1, cx, cx + 1], seed + 2),
+        makeRealisticRow([cx, extraBottomHole], seed + 3),
+      ]);
+    return {
+      uid,
+      category,
+      badge: `TSS · ${mirror ? '↺' : '↻'}`,
+      title: `T-Spin Single (${mirror ? '↺' : '↻'} · 2공격)`,
+      subtitle: '1줄만 지워도 2줄 공격 + B2B가 유지되는 실전 틈!',
+      goalLabel: 'T-SPIN SINGLE',
+      buildGrid,
+      queue: ['T', 'I', 'O', 'L', 'J', 'S'],
+      getTargetCells: () => getTsdTargetCells(cx, 19),
+      getLivePrompt: (engine) => guideTSpinDouble(engine, cx, 19, spinDir),
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines === 1),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 1 && !(lastClear && lastClear.isTSpin && lastClear.lines === 1)),
+    };
+  }
+
+  // 8. Real Wall T-Spin Mini Single (B2B Preserver!)
+  if (category === 'tspin-mini') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    if (!mirror) {
+      // Left wall: T (rot 1 ㅏ) at x=-1, y=17 -> CCW (1->0 kick #2 [+1,-1]) -> rot 0 at (0, 18)
+      const buildGrid = () =>
+        makeGrid([
+          makeRealisticRow([0, 1, 5, 6, 7, 8, 9], seed + 1),
+          makeRealisticRow([0, 1, 2], seed + 2),
+        ]);
+      return {
+        uid,
+        category,
+        badge: 'MINI · 왼쪽 벽',
+        title: '벽 T-Spin Mini (왼쪽 벽 ↺)',
+        subtitle: '왼쪽 벽에 세로 밀착 후 반시계 회전! (B2B 유지)',
+        goalLabel: 'T-SPIN MINI',
+        buildGrid,
+        queue: ['T', 'I', 'O', 'L', 'J', 'S'],
+        getTargetCells: () => [
+          { x: 1, y: 18 },
+          { x: 0, y: 19 },
+          { x: 1, y: 19 },
+          { x: 2, y: 19 },
+        ],
+        getLivePrompt: (engine) => guideWallTSpinMini(engine, 'left'),
+        checkComplete: (_engine, lastClear) =>
+          Boolean(lastClear && (lastClear.isTSpinMini || lastClear.isTSpin) && lastClear.lines >= 1),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced >= 1 &&
+            !(lastClear && (lastClear.isTSpinMini || lastClear.isTSpin) && lastClear.lines >= 1)),
+      };
+    }
+
+    // Right wall: T (rot 3 ㅓ) at x=8, y=17 -> CW (3->0 kick #2 [-1,-1]) -> rot 0 at (7, 18)
+    const buildGrid = () =>
+      makeGrid([
+        makeRealisticRow([0, 1, 2, 3, 4, 8, 9], seed + 1),
+        makeRealisticRow([7, 8, 9], seed + 2),
+      ]);
+    return {
+      uid,
+      category,
+      badge: 'MINI · 오른쪽 벽',
+      title: '벽 T-Spin Mini (오른쪽 벽 ↻)',
+      subtitle: '오른쪽 벽에 세로 밀착 후 시계 회전! (B2B 유지)',
+      goalLabel: 'T-SPIN MINI',
+      buildGrid,
+      queue: ['T', 'I', 'O', 'L', 'J', 'S'],
+      getTargetCells: () => [
+        { x: 8, y: 18 },
+        { x: 7, y: 19 },
+        { x: 8, y: 19 },
+        { x: 9, y: 19 },
+      ],
+      getLivePrompt: (engine) => guideWallTSpinMini(engine, 'right'),
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && (lastClear.isTSpinMini || lastClear.isTSpin) && lastClear.lines >= 1),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 1 &&
+          !(lastClear && (lastClear.isTSpinMini || lastClear.isTSpin) && lastClear.lines >= 1)),
+    };
+  }
+
+  // 9. Back-to-Back 2-Tier T-Spin Chain (9 Attack!)
+  if (category === 'b2b-chain') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    if (!mirror) {
+      // Tier 1: cx1 (CW ↻), Tier 2: cx2 = cx1 + 2 (CCW ↺)
+      const cx1 = forcedVariant?.cx ?? pickRandom([3, 4]);
+      const cx2 = cx1 + 2;
+      const buildGrid = () =>
+        makeGrid([
+          makeRealisticRow([cx1, cx1 + 1, cx1 + 2], seed + 1),
+          makeRealisticRow([cx1 - 1, cx1, cx1 + 1], seed + 2),
+          makeRealisticRow([cx1], seed + 3),
+          makeRealisticRow([cx2 - 1, cx2, cx2 + 1], seed + 4),
+          makeRealisticRow([cx2], seed + 5),
+        ]);
+      return {
+        uid,
+        category,
+        badge: '연속 B2B · 9줄',
+        title: '연속 T-Spin (↻ → ↺)',
+        subtitle: '1차 시계 TSD(4줄) → 바로 2차 반시계 B2B(5줄)!',
+        goalLabel: 'B2B TSD × 2',
+        buildGrid,
+        queue: ['T', 'T', 'I', 'O', 'L', 'J'],
+        getTargetCells: (engine) =>
+          engine.tSpins === 0 ? getTsdTargetCells(cx1, 17) : getTsdTargetCells(cx2, 19),
+        getLivePrompt: (engine) =>
+          engine.tSpins === 0
+            ? guideTSpinDouble(engine, cx1, 17, 'cw', '1차 ↻')
+            : guideTSpinDouble(engine, cx2, 19, 'ccw', '2차 ↺ B2B'),
+        checkComplete: (engine, lastClear) =>
+          Boolean(lastClear && lastClear.isTSpin && lastClear.isB2B && engine.tSpins >= 2),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced === 1 && engine.tSpins === 0) ||
+          (engine.piecesPlaced >= 2 &&
+            !(lastClear && lastClear.isTSpin && lastClear.isB2B && engine.tSpins >= 2)),
+      };
+    }
+
+    // Tier 1: cx1 (CCW ↺), Tier 2: cx2 = cx1 - 2 (CW ↻)
+    const cx1 = forcedVariant?.cx ?? pickRandom([5, 6]);
+    const cx2 = cx1 - 2;
+    const buildGrid = () =>
+      makeGrid([
+        makeRealisticRow([cx1 - 2, cx1 - 1, cx1], seed + 1),
+        makeRealisticRow([cx1 - 1, cx1, cx1 + 1], seed + 2),
+        makeRealisticRow([cx1], seed + 3),
+        makeRealisticRow([cx2 - 1, cx2, cx2 + 1], seed + 4),
+        makeRealisticRow([cx2], seed + 5),
+      ]);
+    return {
+      uid,
+      category,
+      badge: '연속 B2B · 9줄',
+      title: '연속 T-Spin (↺ → ↻)',
+      subtitle: '1차 반시계 TSD(4줄) → 바로 2차 시계 B2B(5줄)!',
+      goalLabel: 'B2B TSD × 2',
+      buildGrid,
+      queue: ['T', 'T', 'I', 'O', 'L', 'J'],
+      getTargetCells: (engine) =>
+        engine.tSpins === 0 ? getTsdTargetCells(cx1, 17) : getTsdTargetCells(cx2, 19),
+      getLivePrompt: (engine) =>
+        engine.tSpins === 0
+          ? guideTSpinDouble(engine, cx1, 17, 'ccw', '1차 ↺')
+          : guideTSpinDouble(engine, cx2, 19, 'cw', '2차 ↻ B2B'),
+      checkComplete: (engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.isB2B && engine.tSpins >= 2),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced === 1 && engine.tSpins === 0) ||
+        (engine.piecesPlaced >= 2 &&
+          !(lastClear && lastClear.isTSpin && lastClear.isB2B && engine.tSpins >= 2)),
+    };
+  }
+
+  // 10. T-Spin Triple (6 Attack SRS Kick #4!)
   const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
   if (!mirror) {
-    // CW TST (0->1 kick #4): overhang at (cx, 15), entry shaft at cx+1..cx+3
     const cx = forcedVariant?.cx ?? pickRandom([4, 5, 6]);
     const row15Holes: number[] = [];
     const row16Holes: number[] = [cx];
@@ -1231,16 +1856,16 @@ export function createDrillScenarioBySpec(
     }
     const buildGrid = () =>
       makeGrid([
-        makeRowWithHoles(row15Holes),
-        makeRowWithHoles(row16Holes),
-        makeRowWithHoles([cx]),
-        makeRowWithHoles([cx, cx + 1]),
-        makeRowWithHoles([cx]),
+        makeRealisticRow(row15Holes, seed + 1),
+        makeRealisticRow(row16Holes, seed + 2),
+        makeRealisticRow([cx], seed + 3),
+        makeRealisticRow([cx, cx + 1], seed + 4),
+        makeRealisticRow([cx], seed + 5),
       ]);
     return {
       uid,
       category,
-      badge: 'DRILL · TST ↻',
+      badge: 'TST · 6줄 ↻',
       title: 'T-Spin Triple (시계 ↻)',
       subtitle: '지붕 밑으로 1칸 밀어 시계 회전 3줄 폭딜!',
       goalLabel: 'T-SPIN TRIPLE',
@@ -1256,7 +1881,6 @@ export function createDrillScenarioBySpec(
     };
   }
 
-  // CCW TST (0->3 kick #4): overhang at (cx, 15), entry shaft at 0..cx-1
   const cx = forcedVariant?.cx ?? pickRandom([3, 4, 5]);
   const row15Holes: number[] = [];
   const row16Holes: number[] = [cx];
@@ -1266,16 +1890,16 @@ export function createDrillScenarioBySpec(
   }
   const buildGrid = () =>
     makeGrid([
-      makeRowWithHoles(row15Holes),
-      makeRowWithHoles(row16Holes),
-      makeRowWithHoles([cx]),
-      makeRowWithHoles([cx - 1, cx]),
-      makeRowWithHoles([cx]),
+      makeRealisticRow(row15Holes, seed + 1),
+      makeRealisticRow(row16Holes, seed + 2),
+      makeRealisticRow([cx], seed + 3),
+      makeRealisticRow([cx - 1, cx], seed + 4),
+      makeRealisticRow([cx], seed + 5),
     ]);
   return {
     uid,
     category,
-    badge: 'DRILL · TST ↺',
+    badge: 'TST · 6줄 ↺',
     title: 'T-Spin Triple (반시계 ↺)',
     subtitle: '지붕 밑으로 1칸 밀어 반시계 회전 3줄 폭딜!',
     goalLabel: 'T-SPIN TRIPLE',
