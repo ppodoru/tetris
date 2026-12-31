@@ -261,13 +261,33 @@ const MiniOpponentCanvas: React.FC<{ engine: TetrisEngine; title: string }> = ({
     return () => cancelAnimationFrame(rafId);
   }, [engine]);
 
+  const pendingGarbage = engine.getTotalPendingGarbage();
+
   return (
-    <div className="panel-box mobile-opponent-box">
+    <div className={`panel-box mobile-opponent-box ${pendingGarbage > 0 ? 'under-attack' : ''}`}>
       <div className="panel-label mobile-opp-title" title={title}>
         {title}
       </div>
-      <canvas ref={miniRef} className="mobile-opp-canvas" />
-      <div className="mobile-opp-lines">{engine.linesCleared}L</div>
+      <div className="mobile-opp-stage">
+        <div
+          className="mobile-opp-garbage-track"
+          title={`Opponent incoming garbage: ${pendingGarbage}`}
+        >
+          <div
+            className={`mobile-opp-garbage-fill ${pendingGarbage >= 8 ? 'danger' : ''}`}
+            style={{ height: `${Math.min(100, (pendingGarbage / 20) * 100)}%` }}
+          />
+        </div>
+        <canvas ref={miniRef} className="mobile-opp-canvas" />
+      </div>
+      <div className="mobile-opp-meta">
+        <span className="mobile-opp-lines">{engine.linesCleared}L</span>
+        {pendingGarbage > 0 && (
+          <span className={`mobile-opp-atk ${pendingGarbage >= 8 ? 'danger' : ''}`}>
+            +{pendingGarbage}
+          </span>
+        )}
+      </div>
     </div>
   );
 };
