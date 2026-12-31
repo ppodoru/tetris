@@ -18,6 +18,45 @@ export const SPRINT_TARGET_LINES = 40;
 export const TSPIN_RUSH_TARGET = 10;
 export const TSPIN_FREE_TARGET = 10;
 
+export type TSpinFreeRule = 'count10' | 'points20' | 'attack40';
+
+export const TSPIN_FREE_RULES: Record<
+  TSpinFreeRule,
+  {
+    shortLabel: string;
+    title: string;
+    target: number;
+    unitLabel: string;
+    finalLabel: string;
+    summary: string;
+  }
+> = {
+  count10: {
+    shortLabel: '10회',
+    title: 'T-SPIN 10회',
+    target: 10,
+    unitLabel: 'T-SPINS LEFT',
+    finalLabel: 'FINAL 3!',
+    summary: '정식 T-Spin 10회 (Mini 제외)',
+  },
+  points20: {
+    shortLabel: '20PT',
+    title: 'T-SPIN 20PT',
+    target: 20,
+    unitLabel: 'PTS LEFT',
+    finalLabel: 'FINAL 5 PT!',
+    summary: 'Mini/S +1 · D +2 · T +3 → 20PT',
+  },
+  attack40: {
+    shortLabel: '40ATK',
+    title: 'T-SPIN 40ATK',
+    target: 40,
+    unitLabel: 'ATK LEFT',
+    finalLabel: 'FINAL 10!',
+    summary: 'Mini +1·S +2·D +4·T +6·B2B +1 → 40ATK',
+  },
+};
+
 export const COLORS: Record<PieceType, string> = {
   I: '#00e5ff',
   J: '#3b6cff',

@@ -1,4 +1,4 @@
-import type { AIDifficulty } from './constants';
+import type { AIDifficulty, TSpinFreeRule } from './constants';
 
 const UNIFIED_LEADERBOARD_KEY = 'tetrisUnifiedLeaderboard_v2';
 const LEGACY_LEADERBOARD_KEY = 'tetrisLocalLeaderboard';
@@ -45,6 +45,12 @@ export interface PlayerSoloRecord {
   bestTspinFreeSec: number | null;
   tspinFreePps: number;
   tspinFreeAt: number | null;
+  bestTspinPtsSec: number | null;
+  tspinPtsPps: number;
+  tspinPtsAt: number | null;
+  bestTspinAtkSec: number | null;
+  tspinAtkPps: number;
+  tspinAtkAt: number | null;
 }
 
 export interface LegacyBattleRecord {
@@ -151,6 +157,12 @@ function emptySolo(name: string): PlayerSoloRecord {
     bestTspinFreeSec: null,
     tspinFreePps: 0,
     tspinFreeAt: null,
+    bestTspinPtsSec: null,
+    tspinPtsPps: 0,
+    tspinPtsAt: null,
+    bestTspinAtkSec: null,
+    tspinAtkPps: 0,
+    tspinAtkAt: null,
   };
 }
 
@@ -220,6 +232,18 @@ export function normalizeStore(raw: unknown): LeaderboardStore {
               : null,
           tspinFreePps: Math.max(0, Number(s?.tspinFreePps) || 0),
           tspinFreeAt: typeof s?.tspinFreeAt === 'number' ? s.tspinFreeAt : null,
+          bestTspinPtsSec:
+            typeof s?.bestTspinPtsSec === 'number' && s.bestTspinPtsSec > 0
+              ? s.bestTspinPtsSec
+              : null,
+          tspinPtsPps: Math.max(0, Number(s?.tspinPtsPps) || 0),
+          tspinPtsAt: typeof s?.tspinPtsAt === 'number' ? s.tspinPtsAt : null,
+          bestTspinAtkSec:
+            typeof s?.bestTspinAtkSec === 'number' && s.bestTspinAtkSec > 0
+              ? s.bestTspinAtkSec
+              : null,
+          tspinAtkPps: Math.max(0, Number(s?.tspinAtkPps) || 0),
+          tspinAtkAt: typeof s?.tspinAtkAt === 'number' ? s.tspinAtkAt : null,
         };
       }
     }
@@ -356,6 +380,26 @@ export function mergeLeaderboardStores(
       next.bestTspinFreeSec = inc.bestTspinFreeSec;
       next.tspinFreePps = inc.tspinFreePps;
       next.tspinFreeAt = inc.tspinFreeAt;
+      changed = true;
+    }
+
+    if (
+      inc.bestTspinPtsSec !== null &&
+      (cur.bestTspinPtsSec === null || inc.bestTspinPtsSec < cur.bestTspinPtsSec)
+    ) {
+      next.bestTspinPtsSec = inc.bestTspinPtsSec;
+      next.tspinPtsPps = inc.tspinPtsPps;
+      next.tspinPtsAt = inc.tspinPtsAt;
+      changed = true;
+    }
+
+    if (
+      inc.bestTspinAtkSec !== null &&
+      (cur.bestTspinAtkSec === null || inc.bestTspinAtkSec < cur.bestTspinAtkSec)
+    ) {
+      next.bestTspinAtkSec = inc.bestTspinAtkSec;
+      next.tspinAtkPps = inc.tspinAtkPps;
+      next.tspinAtkAt = inc.tspinAtkAt;
       changed = true;
     }
 
@@ -608,28 +652,53 @@ export function recordTSpinFreeAchievement(
   store: LeaderboardStore,
   playerName: string,
   timeSec: number,
-  pps: number
+  pps: number,
+  rule: TSpinFreeRule = 'count10'
 ): { store: LeaderboardStore; isNewRecord: boolean } {
   const name = sanitizeName(playerName) || 'Player';
   const cur = store.solo[name] ?? emptySolo(name);
-  const isNewRecord = cur.bestTspinFreeSec === null || timeSec < cur.bestTspinFreeSec;
+
+  const prevBest =
+    rule === 'points20'
+      ? cur.bestTspinPtsSec
+      : rule === 'attack40'
+        ? cur.bestTspinAtkSec
+        : cur.bestTspinFreeSec;
+  const isNewRecord = prevBest === null || timeSec < prevBest;
 
   if (!isNewRecord) {
     return { store, isNewRecord: false };
   }
 
   const now = Date.now();
+  const patch: Partial<PlayerSoloRecord> =
+    rule === 'points20'
+      ? {
+          bestTspinPtsSec: Number(timeSec.toFixed(2)),
+          tspinPtsPps: Number(pps.toFixed(2)),
+          tspinPtsAt: now,
+        }
+      : rule === 'attack40'
+        ? {
+            bestTspinAtkSec: Number(timeSec.toFixed(2)),
+            tspinAtkPps: Number(pps.toFixed(2)),
+            tspinAtkAt: now,
+          }
+        : {
+            bestTspinFreeSec: Number(timeSec.toFixed(2)),
+            tspinFreePps: Number(pps.toFixed(2)),
+            tspinFreeAt: now,
+          };
+
   const next: LeaderboardStore = {
     ...store,
     solo: {
       ...store.solo,
       [name]: {
         ...cur,
+        ...patch,
         name,
         updatedAt: now,
-        bestTspinFreeSec: Number(timeSec.toFixed(2)),
-        tspinFreePps: Number(pps.toFixed(2)),
-        tspinFreeAt: now,
       },
     },
   };
@@ -752,15 +821,36 @@ export function computeTSpinRushRankings(store: LeaderboardStore): TSpinRushRank
     .sort((a, b) => a.bestSec - b.bestSec);
 }
 
-export function computeTSpinFreeRankings(store: LeaderboardStore): TSpinFreeRankingEntry[] {
+export function computeTSpinFreeRankings(
+  store: LeaderboardStore,
+  rule: TSpinFreeRule = 'count10'
+): TSpinFreeRankingEntry[] {
   return Object.values(store.solo)
-    .filter((s) => s.bestTspinFreeSec !== null && s.bestTspinFreeSec > 0)
-    .map((s) => ({
-      name: s.name,
-      bestSec: s.bestTspinFreeSec!,
-      pps: s.tspinFreePps,
-      achievedAt: s.tspinFreeAt || s.updatedAt,
-    }))
+    .map((s) => {
+      if (rule === 'points20') {
+        return {
+          name: s.name,
+          bestSec: s.bestTspinPtsSec,
+          pps: s.tspinPtsPps,
+          achievedAt: s.tspinPtsAt || s.updatedAt,
+        };
+      }
+      if (rule === 'attack40') {
+        return {
+          name: s.name,
+          bestSec: s.bestTspinAtkSec,
+          pps: s.tspinAtkPps,
+          achievedAt: s.tspinAtkAt || s.updatedAt,
+        };
+      }
+      return {
+        name: s.name,
+        bestSec: s.bestTspinFreeSec,
+        pps: s.tspinFreePps,
+        achievedAt: s.tspinFreeAt || s.updatedAt,
+      };
+    })
+    .filter((e): e is TSpinFreeRankingEntry => e.bestSec !== null && e.bestSec > 0)
     .sort((a, b) => a.bestSec - b.bestSec);
 }
 

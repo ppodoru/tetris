@@ -34,12 +34,16 @@ const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
   playerName,
 }) => {
   const [tab, setTab] = useState<LeaderboardTab>('battle');
-  const [tspinSubTab, setTspinSubTab] = useState<'rush' | 'free'>('rush');
+  const [tspinSubTab, setTspinSubTab] = useState<'rush' | 'count10' | 'points20' | 'attack40'>('rush');
 
   const battleList = useMemo(() => computeBattleRankings(store), [store]);
   const sprintList = useMemo(() => computeSprintRankings(store), [store]);
   const tspinRushList = useMemo(() => computeTSpinRushRankings(store), [store]);
-  const tspinFreeList = useMemo(() => computeTSpinFreeRankings(store), [store]);
+  const tspinFreeList = useMemo(
+    () =>
+      tspinSubTab === 'rush' ? [] : computeTSpinFreeRankings(store, tspinSubTab),
+    [store, tspinSubTab]
+  );
   const marathonList = useMemo(() => computeMarathonRankings(store), [store]);
   const aiList = useMemo(() => computeAIRankings(store), [store]);
   const recentMatches = useMemo(() => getRecentMatches(store, 20), [store]);
@@ -199,20 +203,34 @@ const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
 
         {tab === 'tspin' && (
           <div className="lb-tspin-wrap">
-            <div className="lb-sub-tabs">
+            <div className="lb-sub-tabs quad">
               <button
                 type="button"
                 className={`lb-sub-tab ${tspinSubTab === 'rush' ? 'active' : ''}`}
                 onClick={() => setTspinSubTab('rush')}
               >
-                퍼즐 러시 10
+                러시 10
               </button>
               <button
                 type="button"
-                className={`lb-sub-tab ${tspinSubTab === 'free' ? 'active' : ''}`}
-                onClick={() => setTspinSubTab('free')}
+                className={`lb-sub-tab ${tspinSubTab === 'count10' ? 'active' : ''}`}
+                onClick={() => setTspinSubTab('count10')}
               >
-                자유 보드 10
+                10회
+              </button>
+              <button
+                type="button"
+                className={`lb-sub-tab ${tspinSubTab === 'points20' ? 'active' : ''}`}
+                onClick={() => setTspinSubTab('points20')}
+              >
+                20PT
+              </button>
+              <button
+                type="button"
+                className={`lb-sub-tab ${tspinSubTab === 'attack40' ? 'active' : ''}`}
+                onClick={() => setTspinSubTab('attack40')}
+              >
+                40ATK
               </button>
             </div>
 
@@ -250,8 +268,14 @@ const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
               )
             ) : tspinFreeList.length === 0 ? (
               <div className="empty-state">
-                <p>자유 보드 T-Spin 10 기록이 없습니다</p>
-                <small>빈 보드에서 정식 T-Spin 10회를 달성하면 최단 시간이 기록됩니다</small>
+                <p>
+                  {tspinSubTab === 'points20'
+                    ? 'T-Spin 20PT 챌린지 기록이 없습니다'
+                    : tspinSubTab === 'attack40'
+                      ? 'T-Spin 40ATK 챌린지 기록이 없습니다'
+                      : 'T-Spin 10회 챌린지 기록이 없습니다'}
+                </p>
+                <small>자유 보드 챌린지를 완주하면 최단 시간과 PPS가 기록됩니다</small>
               </div>
             ) : (
               <table className="leaderboard-table">

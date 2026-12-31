@@ -1,5 +1,10 @@
 import React, { useState } from 'react';
-import { AI_DIFFICULTIES, type AIDifficulty } from '../constants';
+import {
+  AI_DIFFICULTIES,
+  TSPIN_FREE_RULES,
+  type AIDifficulty,
+  type TSpinFreeRule,
+} from '../constants';
 import { computeBattleRankings, type LeaderboardStore } from '../leaderboard';
 import { TUTORIAL_STEPS } from '../tutorial';
 import { formatTime, type ActiveRoomSession } from '../storage';
@@ -27,6 +32,8 @@ interface StartMenuProps {
   onPlayerNameChange: (name: string) => void;
   aiDifficulty: AIDifficulty;
   onSelectDifficulty: (diff: AIDifficulty) => void;
+  tspinFreeRule: TSpinFreeRule;
+  onSelectTSpinFreeRule: (rule: TSpinFreeRule) => void;
   lobbyView: 'none' | 'create' | 'join';
   networkBackend: 'socket' | 'p2p';
   roomCode: string;
@@ -106,6 +113,8 @@ const StartMenu: React.FC<StartMenuProps> = ({
   onPlayerNameChange,
   aiDifficulty,
   onSelectDifficulty,
+  tspinFreeRule,
+  onSelectTSpinFreeRule,
   lobbyView,
   networkBackend,
   roomCode,
@@ -152,6 +161,12 @@ const StartMenu: React.FC<StartMenuProps> = ({
   const avatarInitial = (trimmedName || 'P').slice(0, 1).toUpperCase();
   const totalTutorials = TUTORIAL_STEPS.length;
   const tutPct = Math.round((completedTutorialCount / totalTutorials) * 100);
+  const myTspinFreeBest =
+    tspinFreeRule === 'points20'
+      ? mySolo?.bestTspinPtsSec
+      : tspinFreeRule === 'attack40'
+        ? mySolo?.bestTspinAtkSec
+        : mySolo?.bestTspinFreeSec;
 
   return (
     <div className="home-screen">
@@ -381,23 +396,46 @@ const StartMenu: React.FC<StartMenuProps> = ({
                   </div>
                 </button>
 
-                <button type="button" className="arcade-tile tspin-free" onClick={onStartTSpinFree}>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  className="arcade-tile tspin-free"
+                  onClick={onStartTSpinFree}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onStartTSpinFree();
+                    }
+                  }}
+                >
                   <div className="tile-watermark" aria-hidden="true">
                     <IconTrophy size={66} />
                   </div>
                   <span className="banner-kicker gold">FREE BUILD</span>
-                  <strong>T-Spin 10 챌린지</strong>
+                  <strong>T-Spin 챌린지</strong>
                   <div className="tile-record">
-                    {mySolo?.bestTspinFreeSec != null ? (
+                    {myTspinFreeBest != null ? (
                       <>
                         <span>BEST</span>
-                        <em>{formatTime(mySolo.bestTspinFreeSec)}</em>
+                        <em>{formatTime(myTspinFreeBest)}</em>
                       </>
                     ) : (
-                      <span>빈 보드 T-Spin 10회</span>
+                      <span>{TSPIN_FREE_RULES[tspinFreeRule].summary}</span>
                     )}
                   </div>
-                </button>
+                  <div className="tile-rule-pills" onClick={(e) => e.stopPropagation()}>
+                    {(['count10', 'points20', 'attack40'] as TSpinFreeRule[]).map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        className={`tile-rule-pill ${tspinFreeRule === r ? 'active' : ''}`}
+                        onClick={() => onSelectTSpinFreeRule(r)}
+                      >
+                        {TSPIN_FREE_RULES[r].shortLabel}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               {/* 4. SLEEK BOTTOM DOCK: TRAINING DOJO + T-SPIN DRILL + ATTACK GUIDE + CAREER STATS */}

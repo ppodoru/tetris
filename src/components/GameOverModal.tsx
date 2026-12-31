@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import type { TetrisEngine } from '../engine';
-import { AI_DIFFICULTIES, type GameMode } from '../constants';
+import {
+  AI_DIFFICULTIES,
+  TSPIN_FREE_RULES,
+  type GameMode,
+  type TSpinFreeRule,
+} from '../constants';
 import {
   computeAIRankings,
   computeBattleRankings,
@@ -27,6 +32,7 @@ interface GameOverModalProps {
   rushSolved?: number;
   rushMistakes?: number;
   freeTspins?: number;
+  freeTspinRule?: TSpinFreeRule;
   shortcutsEnabled?: boolean;
   onRestart: () => void;
   onReturnToMenu: () => void;
@@ -201,6 +207,7 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
   rushSolved = 0,
   rushMistakes = 0,
   freeTspins = 0,
+  freeTspinRule = 'count10',
   shortcutsEnabled = true,
   onRestart,
   onReturnToMenu,
@@ -270,13 +277,14 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
       subline = `${rushSolved} / 10 문제 해결`;
     }
   } else if (gameMode === 'tspin-free') {
+    const ruleInfo = TSPIN_FREE_RULES[freeTspinRule];
     if (isGoalClear) {
-      headline = 'T-SPIN 10 CLEAR!';
-      subline = `자유 보드 T-Spin 10회 · ${formatTime(elapsedSec)}`;
+      headline = `${ruleInfo.title} CLEAR!`;
+      subline = `자유 보드 ${ruleInfo.shortLabel} 완주 · ${formatTime(elapsedSec)}`;
       statusClass = 'win';
     } else {
       headline = 'TOP OUT';
-      subline = `${freeTspins} / 10 T-Spin 달성`;
+      subline = `${freeTspins} / ${ruleInfo.target} (${ruleInfo.shortLabel}) 달성`;
     }
   } else if (gameMode === 'marathon') {
     headline = 'MARATHON FINISH';
@@ -393,8 +401,9 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
         isMe: e.name === cleanName,
       }));
     } else if (gameMode === 'tspin-free') {
-      title = 'T-SPIN 10 FREE RANKING';
-      rows = computeTSpinFreeRankings(leaderboardStore).map((e, i) => ({
+      const ruleInfo = TSPIN_FREE_RULES[freeTspinRule];
+      title = `${ruleInfo.title} RANKING`;
+      rows = computeTSpinFreeRankings(leaderboardStore, freeTspinRule).map((e, i) => ({
         rank: i + 1,
         name: e.name,
         primary: formatTime(e.bestSec),
@@ -430,7 +439,7 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
     }
 
     return { title, display, showEllipsis, myRank: myRow?.rank ?? null };
-  }, [gameMode, leaderboardStore, cleanName]);
+  }, [gameMode, leaderboardStore, cleanName, freeTspinRule]);
 
   return (
     <div className="modal-backdrop gameover-backdrop">

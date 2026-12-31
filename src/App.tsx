@@ -33,7 +33,7 @@ import {
   AI_DIFFICULTIES,
   COLORS,
   SPRINT_TARGET_LINES,
-  TSPIN_FREE_TARGET,
+  TSPIN_FREE_RULES,
   TSPIN_RUSH_TARGET,
   getGravityMs,
   type AIDifficulty,
@@ -41,6 +41,7 @@ import {
   type GameMode,
   type HandlingSettings,
   type KeyBindings,
+  type TSpinFreeRule,
 } from './constants';
 import { TetrisP2PClient, type GameActionPayload } from './p2p';
 import { soundEngine } from './sound';
@@ -212,11 +213,12 @@ function App() {
     (scenario?: DrillScenario, resetStreak?: boolean, overrideFilter?: DrillFilter) => void
   >(() => {});
 
-  // T-Spin 10 Rush & Free-Build T-Spin 10 state
+  // T-Spin 10 Rush & Free-Build T-Spin Challenge (10회 / 20PT / 40ATK) state
   const [rushSolved, setRushSolved] = useState(0);
   const [rushMistakes, setRushMistakes] = useState(0);
   const [rushScenario, setRushScenario] = useState<DrillScenario | null>(null);
   const [freeTspins, setFreeTspins] = useState(0);
+  const [tspinFreeRule, setTspinFreeRule] = useState<TSpinFreeRule>('count10');
   const rushSolvedRef = useRef(0);
   const rushMistakesRef = useRef(0);
   const rushPenaltySecRef = useRef(0);
@@ -224,6 +226,7 @@ function App() {
   const rushBusyRef = useRef(false);
   const rushTimerRef = useRef<number | null>(null);
   const freeTspinsRef = useRef(0);
+  const tspinFreeRuleRef = useRef<TSpinFreeRule>('count10');
 
   // Networking & lobby state
   const [opponentName, setOpponentName] = useState('');
@@ -328,6 +331,10 @@ function App() {
   useEffect(() => {
     drillOutcomeRef.current = drillOutcome;
   }, [drillOutcome]);
+
+  useEffect(() => {
+    tspinFreeRuleRef.current = tspinFreeRule;
+  }, [tspinFreeRule]);
 
   const clearDrillAutoNext = useCallback(() => {
     if (drillAutoNextTimerRef.current !== null) {
@@ -939,47 +946,77 @@ function App() {
           }
         }
 
-        // Free-Build T-Spin 10 Challenge: build 10 full T-Spins from an empty board
-        if (gameModeRef.current === 'tspin-free' && evt.isTSpin && evt.lines >= 1) {
-          const nextCount = freeTspinsRef.current + 1;
-          freeTspinsRef.current = nextCount;
-          setFreeTspins(nextCount);
-          const rem = Math.max(0, TSPIN_FREE_TARGET - nextCount);
-
-          if (nextCount >= TSPIN_FREE_TARGET) {
-            playerEngine.markVictory();
-            soundEngine.stopBgm();
-            soundEngine.playVictory();
-            bgFxRef.current?.pulse('#ffd600', 1.25);
-
-            if (!soloRecordSaved.current) {
-              soloRecordSaved.current = true;
-              const finalSec = getCurrentElapsedSec();
-              setElapsedSec(finalSec);
-              const pps = finalSec > 0 ? playerEngine.piecesPlaced / finalSec : 0;
-              const { store: updated, isNewRecord: nr } = recordTSpinFreeAchievement(
-                leaderboardRef.current,
-                playerNameRef.current || 'Player',
-                finalSec,
-                pps
-              );
-              leaderboardRef.current = updated;
-              setLeaderboardStore(updated);
-              setIsNewRecord(nr);
-              if (nr) pushSoloSyncToServer(updated);
+        // Free-Build T-Spin Challenge (count10 / points20 / attack40)
+        if (gameModeRef.current === 'tspin-free' && evt.lines >= 1) {
+          const rule = tspinFreeRuleRef.current;
+          let delta = 0;
+          if (rule === 'count10') {
+            if (evt.isTSpin) delta = 1;
+          } else if (rule === 'points20') {
+            if (evt.isTSpinMini) delta = 1;
+            else if (evt.isTSpin) delta = Math.min(3, evt.lines);
+          } else if (rule === 'attack40') {
+            if (evt.isTSpinMini) {
+              delta = 1 + (evt.isB2B ? 1 : 0);
+            } else if (evt.isTSpin) {
+              const baseAtk = evt.lines === 1 ? 2 : evt.lines === 2 ? 4 : 6;
+              delta = baseAtk + (evt.isB2B ? 1 : 0);
             }
-          } else if (nextCount === 5) {
-            playerFxRef.current?.triggerMilestone('HALFWAY!', '5 T-SPINS LEFT', '#c048ff');
-            bgFxRef.current?.pulse('#c048ff', 1.0);
-            soundEngine.playMilestone(2);
-          } else if (nextCount === 7) {
-            playerFxRef.current?.triggerMilestone('FINAL 3!', 'LAST T-SPINS!', '#ffd600');
-            bgFxRef.current?.pulse('#ffd600', 1.15);
-            soundEngine.playMilestone(3);
-            soundEngine.setBgmLevel(10);
-          } else if (rem <= 3 && rem > 0) {
-            soundEngine.playFinalTick(rem);
-            bgFxRef.current?.pulse('#ffd600', 0.55);
+          }
+
+          if (delta > 0) {
+            const ruleInfo = TSPIN_FREE_RULES[rule];
+            const prevCount = freeTspinsRef.current;
+            const nextCount = prevCount + delta;
+            freeTspinsRef.current = nextCount;
+            setFreeTspins(nextCount);
+            const target = ruleInfo.target;
+            const rem = Math.max(0, target - nextCount);
+
+            if (nextCount >= target) {
+              playerEngine.markVictory();
+              soundEngine.stopBgm();
+              soundEngine.playVictory();
+              bgFxRef.current?.pulse('#ffd600', 1.25);
+
+              if (!soloRecordSaved.current) {
+                soloRecordSaved.current = true;
+                const finalSec = getCurrentElapsedSec();
+                setElapsedSec(finalSec);
+                const pps = finalSec > 0 ? playerEngine.piecesPlaced / finalSec : 0;
+                const { store: updated, isNewRecord: nr } = recordTSpinFreeAchievement(
+                  leaderboardRef.current,
+                  playerNameRef.current || 'Player',
+                  finalSec,
+                  pps,
+                  rule
+                );
+                leaderboardRef.current = updated;
+                setLeaderboardStore(updated);
+                setIsNewRecord(nr);
+                if (nr) pushSoloSyncToServer(updated);
+              }
+            } else if (prevCount < target / 2 && nextCount >= target / 2) {
+              playerFxRef.current?.triggerMilestone(
+                'HALFWAY!',
+                `${rem} ${ruleInfo.unitLabel}`,
+                '#c048ff'
+              );
+              bgFxRef.current?.pulse('#c048ff', 1.0);
+              soundEngine.playMilestone(2);
+            } else if (prevCount < target * 0.72 && nextCount >= target * 0.72) {
+              playerFxRef.current?.triggerMilestone(
+                ruleInfo.finalLabel,
+                `${rem} ${ruleInfo.unitLabel}`,
+                '#ffd600'
+              );
+              bgFxRef.current?.pulse('#ffd600', 1.15);
+              soundEngine.playMilestone(3);
+              soundEngine.setBgmLevel(10);
+            } else if (rem <= (target <= 10 ? 3 : 5) && rem > 0) {
+              soundEngine.playFinalTick(rem);
+              bgFxRef.current?.pulse('#ffd600', 0.55);
+            }
           }
         }
       },
@@ -2414,13 +2451,15 @@ function App() {
     tutorialTrack === 'advanced' ? ADVANCED_TUTORIAL_STEPS : BASIC_TUTORIAL_STEPS;
   const activeTutorialStep = activeTrackSteps[tutorialStepIdx] ?? activeTrackSteps[0];
 
+  const freeRuleInfo = TSPIN_FREE_RULES[tspinFreeRule];
+
   const modeBadgeLabel =
     gameMode === 'sprint'
       ? '40L SPRINT'
       : gameMode === 'tspin-rush'
         ? `T-SPIN RUSH ${rushSolved}/${TSPIN_RUSH_TARGET}`
         : gameMode === 'tspin-free'
-          ? `T-SPIN 10 · ${freeTspins}/${TSPIN_FREE_TARGET}`
+          ? `${freeRuleInfo.title} · ${freeTspins}/${freeRuleInfo.target}`
           : gameMode === 'marathon'
             ? 'MARATHON'
             : gameMode === 'tutorial'
@@ -2466,6 +2505,8 @@ function App() {
           onPlayerNameChange={handlePlayerNameChange}
           aiDifficulty={aiDifficulty}
           onSelectDifficulty={setAiDifficulty}
+          tspinFreeRule={tspinFreeRule}
+          onSelectTSpinFreeRule={setTspinFreeRule}
           lobbyView={lobbyView}
           networkBackend={networkBackend}
           roomCode={roomCode}
@@ -2651,7 +2692,7 @@ function App() {
                     : gameMode === 'tspin-rush'
                       ? rushScenario?.title || 'T-SPIN 10 RUSH'
                       : gameMode === 'tspin-free'
-                        ? 'T-SPIN 10 CHALLENGE'
+                        ? freeRuleInfo.title
                         : playerName || 'PLAYER'
                 }
                 subtitle={
@@ -2662,7 +2703,7 @@ function App() {
                     : gameMode === 'tspin-rush'
                       ? `WAVE ${rushSolved < 3 ? 1 : rushSolved < 7 ? 2 : 3} · ${rushScenario?.badge || 'RUSH'}${rushMistakes > 0 ? ` · MISS ${rushMistakes}` : ''}`
                       : gameMode === 'tspin-free'
-                        ? '정식 T-SPIN 10회'
+                        ? freeRuleInfo.summary
                         : gameMode === 'sprint'
                           ? '40L TARGET'
                           : `LV.${playerEngine.level}`
@@ -2682,9 +2723,9 @@ function App() {
                     : gameMode === 'tspin-free'
                       ? {
                           current: freeTspins,
-                          target: TSPIN_FREE_TARGET,
-                          unitLabel: 'T-SPINS LEFT',
-                          finalLabel: 'FINAL 3!',
+                          target: freeRuleInfo.target,
+                          unitLabel: freeRuleInfo.unitLabel,
+                          finalLabel: freeRuleInfo.finalLabel,
                           accent: 'purple',
                         }
                       : undefined
@@ -2879,6 +2920,7 @@ function App() {
           rushSolved={rushSolved}
           rushMistakes={rushMistakes}
           freeTspins={freeTspins}
+          freeTspinRule={tspinFreeRule}
           shortcutsEnabled={!isSettingsOpen && !isAttackGuideOpen}
           onRestart={handleRestart}
           onReturnToMenu={handleReturnToMenu}

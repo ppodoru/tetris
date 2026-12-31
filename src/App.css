@@ -1680,6 +1680,40 @@ kbd {
 .arcade-tile.tspin-free {
   background: linear-gradient(145deg, rgba(255, 195, 0, 0.15), rgba(11, 18, 38, 0.88));
   border: 1px solid rgba(255, 214, 0, 0.34);
+  cursor: pointer;
+}
+
+.tile-rule-pills {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.tile-rule-pill {
+  padding: 3px 4px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 214, 0, 0.24);
+  background: rgba(6, 10, 22, 0.72);
+  color: #cfd8ec;
+  font-size: 0.66rem;
+  font-weight: 800;
+  white-space: nowrap;
+  transition: all 0.14s;
+}
+
+.tile-rule-pill:hover {
+  color: #fff;
+  border-color: rgba(255, 214, 0, 0.65);
+}
+
+.tile-rule-pill.active {
+  background: rgba(255, 214, 0, 0.26);
+  border-color: var(--accent-gold);
+  color: #fff4b8;
+  box-shadow: 0 0 10px rgba(255, 214, 0, 0.28);
 }
 
 .arcade-tile:hover {
@@ -1855,6 +1889,11 @@ kbd {
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.lb-sub-tabs.quad {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
 }
 
 .lb-sub-tab {
@@ -4526,6 +4565,16 @@ kbd {
 
   .tile-record em {
     font-size: 0.8rem;
+  }
+
+  .tile-rule-pills {
+    gap: 3px;
+    margin-top: 2px;
+  }
+
+  .tile-rule-pill {
+    padding: 2px 2px;
+    font-size: 0.6rem;
   }
 
   .home-bottom-dock {
