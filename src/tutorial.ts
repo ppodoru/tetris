@@ -2,6 +2,9 @@ import { COLS, ROWS, type PieceType } from './constants';
 import type { ClearEvent, Piece, TetrisEngine } from './engine';
 
 const TUTORIAL_PROGRESS_KEY = 'tetrisTutorialCompletedSteps';
+const DRILL_STATS_KEY = 'tetrisDrillStatsV1';
+
+export type TrainingTrack = 'basic' | 'advanced' | 'drill';
 
 export interface TargetCell {
   x: number;
@@ -31,17 +34,42 @@ export interface LiveCoachPrompt {
 
 export interface TutorialStep {
   id: string;
+  track: 'basic' | 'advanced';
   stepNumber: number;
   badge: string;
   title: string;
   clearSummary: string;
   targetCells: TargetCell[];
+  getTargetCells?: (engine: TetrisEngine) => TargetCell[];
   buildGrid: () => (string | null)[][];
   queue: PieceType[];
   holdPiece?: PieceType | null;
   garbageQueue?: number[];
   getLivePrompt: (engine: TetrisEngine) => LiveCoachPrompt;
   checkComplete: (engine: TetrisEngine, lastClear: ClearEvent | null) => boolean;
+}
+
+export type DrillCategory = 'tsd-cw' | 'tsd-ccw' | 'setup-tsd' | 'tst';
+
+export interface DrillScenario {
+  uid: number;
+  category: DrillCategory;
+  badge: string;
+  title: string;
+  subtitle: string;
+  goalLabel: string;
+  buildGrid: () => (string | null)[][];
+  queue: PieceType[];
+  getTargetCells: (engine: TetrisEngine) => TargetCell[];
+  getLivePrompt: (engine: TetrisEngine) => LiveCoachPrompt;
+  checkComplete: (engine: TetrisEngine, lastClear: ClearEvent | null) => boolean;
+  checkFailed: (engine: TetrisEngine, lastClear: ClearEvent | null) => boolean;
+}
+
+export interface DrillStats {
+  bestStreak: number;
+  totalSolved: number;
+  totalSec: number;
 }
 
 export interface AttackTableRow {
@@ -78,6 +106,15 @@ function makeGrid(bottomRows: string[]): (string | null)[][] {
     }
   });
   return grid;
+}
+
+function makeRowWithHoles(holes: number[], fill = 'G'): string {
+  const holeSet = new Set(holes);
+  let row = '';
+  for (let x = 0; x < COLS; x++) {
+    row += holeSet.has(x) ? '.' : fill;
+  }
+  return row;
 }
 
 // Actual occupied column bounds of a piece (independent of rotation matrix padding)
@@ -130,11 +167,339 @@ function guideVerticalIToRightWell(piece: Piece, dropTitle: string): LiveCoachPr
   };
 }
 
-export const TUTORIAL_STEPS: TutorialStep[] = [
+// Guide a standard hard-drop placement for a setup piece (exact rotation + exact minCol)
+function guideSetupPlacement(
+  piece: Piece,
+  targetRotations: number[],
+  targetMinCol: number,
+  rotTitle: string,
+  dropTitle: string,
+  preferCCW = false
+): LiveCoachPrompt {
+  if (!targetRotations.includes(piece.rotation)) {
+    return preferCCW
+      ? {
+          action: 'rotateCCW',
+          symbol: '↺',
+          title: rotTitle,
+          pcCue: 'Z 키 1번',
+          mobileCue: '왼쪽 화면 탭',
+          accent: 'cyan',
+          highlightTapSide: 'left',
+        }
+      : {
+          action: 'rotateCW',
+          symbol: '↻',
+          title: rotTitle,
+          pcCue: '↑ 키로 회전',
+          mobileCue: '오른쪽 화면 탭',
+          accent: 'cyan',
+          highlightTapSide: 'right',
+        };
+  }
+
+  const { minCol } = getPieceColBounds(piece);
+  if (minCol < targetMinCol) {
+    return {
+      action: 'right',
+      symbol: '→',
+      title: '반짝이는 칸으로 오른쪽 이동',
+      pcCue: '→ 키',
+      mobileCue: '오른쪽으로 드래그',
+      accent: 'cyan',
+    };
+  }
+  if (minCol > targetMinCol) {
+    return {
+      action: 'left',
+      symbol: '←',
+      title: '반짝이는 칸으로 왼쪽 이동',
+      pcCue: '← 키',
+      mobileCue: '왼쪽으로 드래그',
+      accent: 'cyan',
+    };
+  }
+  return {
+    action: 'hardDrop',
+    symbol: '⤓',
+    title: dropTitle,
+    pcCue: 'Space 키',
+    mobileCue: '아래로 빠르게 플릭 ↓',
+    accent: 'gold',
+  };
+}
+
+// Reusable live coach for T-Spin Double (CW for left overhang, CCW for right overhang)
+function guideTSpinDouble(
+  engine: TetrisEngine,
+  cx: number,
+  bottomY: number,
+  spinDir: 'cw' | 'ccw',
+  stepLabel?: string
+): LiveCoachPrompt {
+  const p = engine.currentPiece;
+  const prefix = stepLabel ? `[${stepLabel}] ` : '';
+  if (!p || p.type !== 'T') {
+    return {
+      action: 'free',
+      symbol: '↻',
+      title: '상단 ↻ 버튼으로 다시 시도!',
+      pcCue: '상단 ↻ 버튼',
+      mobileCue: '상단 ↻ 버튼',
+      accent: 'pink',
+    };
+  }
+
+  const targetX = cx - 1;
+  const targetY = bottomY - 2;
+
+  // Already rotated into the TSD pocket -> lock it!
+  if (p.rotation === 2 && p.x === targetX && p.y >= targetY) {
+    return {
+      action: 'hardDrop',
+      symbol: '⤓',
+      title: `${prefix}성공! 지금 내려놓기!`,
+      pcCue: 'Space 키',
+      mobileCue: '아래로 플릭 ↓',
+      accent: 'green',
+    };
+  }
+
+  const entryRot = spinDir === 'cw' ? 1 : 3;
+  if (p.rotation !== entryRot) {
+    return spinDir === 'cw'
+      ? {
+          action: 'rotateCW',
+          symbol: '↻',
+          title: `${prefix}먼저 세로(ㅏ)로 회전!`,
+          pcCue: '↑ 키 1번',
+          mobileCue: '오른쪽 화면 탭',
+          accent: 'purple',
+          highlightTapSide: 'right',
+        }
+      : {
+          action: 'rotateCCW',
+          symbol: '↺',
+          title: `${prefix}먼저 세로(ㅓ)로 회전!`,
+          pcCue: 'Z 키 1번 (반시계)',
+          mobileCue: '왼쪽 화면 탭',
+          accent: 'purple',
+          highlightTapSide: 'left',
+        };
+  }
+
+  if (p.x < targetX) {
+    return {
+      action: 'right',
+      symbol: '→',
+      title: `${prefix}홈 입구로 오른쪽 이동`,
+      pcCue: '→ 키',
+      mobileCue: '오른쪽으로 드래그',
+      accent: 'cyan',
+    };
+  }
+  if (p.x > targetX) {
+    return {
+      action: 'left',
+      symbol: '←',
+      title: `${prefix}홈 입구로 왼쪽 이동`,
+      pcCue: '← 키',
+      mobileCue: '왼쪽으로 드래그',
+      accent: 'cyan',
+    };
+  }
+
+  if (!engine.isTouchingGround()) {
+    return {
+      action: 'down',
+      symbol: '↓',
+      title: `${prefix}바닥까지 천천히 내리기!`,
+      pcCue: '↓ 키 꾹 (Space 금지!)',
+      mobileCue: '천천히 아래로 드래그 (플릭 금지!)',
+      accent: 'gold',
+    };
+  }
+
+  return spinDir === 'cw'
+    ? {
+        action: 'rotateCW',
+        symbol: '↻',
+        title: `${prefix}지금 시계 회전으로 쏙 끼우기!`,
+        pcCue: '↑ 키 1번!',
+        mobileCue: '오른쪽 화면 1번 탭!',
+        accent: 'purple',
+        highlightTapSide: 'right',
+      }
+    : {
+        action: 'rotateCCW',
+        symbol: '↺',
+        title: `${prefix}지금 반시계 회전으로 쏙 끼우기!`,
+        pcCue: 'Z 키 1번!',
+        mobileCue: '왼쪽 화면 1번 탭!',
+        accent: 'purple',
+        highlightTapSide: 'left',
+      };
+}
+
+// Reusable live coach for T-Spin Triple (SRS Kick #4: 0->1 CW or 0->3 CCW)
+// For spinDir === 'cw': final T is rot 1 at (cx - 1, 17); pre-kick T is rot 0 at (cx, 15); entry drop x = cx + 1
+// For spinDir === 'ccw': final T is rot 3 at (cx - 1, 17); pre-kick T is rot 0 at (cx - 2, 15); entry drop x = cx - 3
+function guideTSpinTriple(
+  engine: TetrisEngine,
+  cx: number,
+  spinDir: 'cw' | 'ccw'
+): LiveCoachPrompt {
+  const p = engine.currentPiece;
+  if (!p || p.type !== 'T') {
+    return {
+      action: 'free',
+      symbol: '↻',
+      title: '상단 ↻ 버튼으로 다시 시도!',
+      pcCue: '상단 ↻ 버튼',
+      mobileCue: '상단 ↻ 버튼',
+      accent: 'pink',
+    };
+  }
+
+  const finalRot = spinDir === 'cw' ? 1 : 3;
+  const finalX = cx - 1;
+  // Already kicked down into the 3-row pocket!
+  if (p.rotation === finalRot && p.x === finalX && p.y >= 17) {
+    return {
+      action: 'hardDrop',
+      symbol: '⤓',
+      title: 'TST 워프 킥 성공! 내려놓기!',
+      pcCue: 'Space 키',
+      mobileCue: '아래로 플릭 ↓',
+      accent: 'green',
+    };
+  }
+
+  // Must be flat (rotation 0) for the classic TST 0->1 / 0->3 Kick #4
+  if (p.rotation !== 0) {
+    return {
+      action: 'rotateCW',
+      symbol: '↻',
+      title: 'T를 기본(ㅗ) 모양으로 맞추기!',
+      pcCue: '↑ / Z 키로 ㅗ 모양',
+      mobileCue: '화면 탭으로 ㅗ 모양',
+      accent: 'purple',
+    };
+  }
+
+  const preKickX = spinDir === 'cw' ? cx : cx - 2;
+  const entryX = spinDir === 'cw' ? cx + 1 : cx - 3;
+
+  // Step 1: When still high above the overhang (y < 15), align over the open shaft (entryX)
+  if (p.y < 15) {
+    if (p.x < entryX) {
+      return {
+        action: 'right',
+        symbol: '→',
+        title: '입구 쪽으로 오른쪽 이동',
+        pcCue: '→ 키',
+        mobileCue: '오른쪽으로 드래그',
+        accent: 'cyan',
+      };
+    }
+    if (p.x > entryX) {
+      return {
+        action: 'left',
+        symbol: '←',
+        title: '입구 쪽으로 왼쪽 이동',
+        pcCue: '← 키',
+        mobileCue: '왼쪽으로 드래그',
+        accent: 'cyan',
+      };
+    }
+    return {
+      action: 'down',
+      symbol: '↓',
+      title: '지붕 높이까지 천천히 내리기!',
+      pcCue: '↓ 키 꾹 (Space 금지!)',
+      mobileCue: '천천히 아래로 드래그',
+      accent: 'gold',
+    };
+  }
+
+  // Step 2: At floor height (y === 15), slide 1 cell under the TST overhang!
+  if (p.x > preKickX) {
+    return {
+      action: 'left',
+      symbol: '←',
+      title: '지붕 밑으로 왼쪽 1칸 쓱 밀기!',
+      pcCue: '← 키 1번',
+      mobileCue: '왼쪽으로 1칸 드래그',
+      accent: 'gold',
+    };
+  }
+  if (p.x < preKickX) {
+    return {
+      action: 'right',
+      symbol: '→',
+      title: '지붕 밑으로 오른쪽 1칸 쓱 밀기!',
+      pcCue: '→ 키 1번',
+      mobileCue: '오른쪽으로 1칸 드래그',
+      accent: 'gold',
+    };
+  }
+
+  // Step 3: Trigger the magical SRS Kick #4!
+  return spinDir === 'cw'
+    ? {
+        action: 'rotateCW',
+        symbol: '↻',
+        title: '지금 시계 회전! (아래로 2칸 쏙!)',
+        pcCue: '↑ 키 1번!',
+        mobileCue: '오른쪽 화면 1번 탭!',
+        accent: 'purple',
+        highlightTapSide: 'right',
+      }
+    : {
+        action: 'rotateCCW',
+        symbol: '↺',
+        title: '지금 반시계 회전! (아래로 2칸 쏙!)',
+        pcCue: 'Z 키 1번!',
+        mobileCue: '왼쪽 화면 1번 탭!',
+        accent: 'purple',
+        highlightTapSide: 'left',
+      };
+}
+
+function getTsdTargetCells(cx: number, bottomY: number): TargetCell[] {
+  return [
+    { x: cx - 1, y: bottomY - 1 },
+    { x: cx, y: bottomY - 1 },
+    { x: cx + 1, y: bottomY - 1 },
+    { x: cx, y: bottomY },
+  ];
+}
+
+function getTstTargetCells(cx: number, spinDir: 'cw' | 'ccw'): TargetCell[] {
+  return spinDir === 'cw'
+    ? [
+        { x: cx, y: 17 },
+        { x: cx, y: 18 },
+        { x: cx + 1, y: 18 },
+        { x: cx, y: 19 },
+      ]
+    : [
+        { x: cx, y: 17 },
+        { x: cx - 1, y: 18 },
+        { x: cx, y: 18 },
+        { x: cx, y: 19 },
+      ];
+}
+
+/* ============================================================================
+ * TRACK 1: BASIC TUTORIAL STEPS (1 ~ 6)
+ * ============================================================================ */
+export const BASIC_TUTORIAL_STEPS: TutorialStep[] = [
   {
     id: 'basics',
+    track: 'basic',
     stepNumber: 1,
-    badge: 'STEP 1',
+    badge: 'BASIC 1',
     title: '이동 & 하드드롭',
     clearSummary: '좋아요! 하드드롭을 쓰면 고스트 위치로 즉시 꽂혀 속도가 훨씬 빨라집니다.',
     targetCells: [
@@ -202,8 +567,9 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   },
   {
     id: 'hold-tetris',
+    track: 'basic',
     stepNumber: 2,
-    badge: 'STEP 2',
+    badge: 'BASIC 2',
     title: '홀드(Hold) & 테트리스',
     clearSummary: 'TETRIS (+4줄 공격)! Hold로 지금 필요한 블록을 바로 꺼내 쓰는 게 핵심입니다.',
     targetCells: [
@@ -260,8 +626,9 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   },
   {
     id: 'garbage-cancel',
+    track: 'basic',
     stepNumber: 3,
-    badge: 'STEP 3',
+    badge: 'BASIC 3',
     title: '상대 공격 막기 (상쇄)',
     clearSummary: '방어 성공! 줄을 지운 턴에는 빨간 공격이 올라오지 않고 내 공격만큼 깎입니다.',
     targetCells: [
@@ -298,10 +665,11 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   },
   {
     id: 'combo',
+    track: 'basic',
     stepNumber: 4,
-    badge: 'STEP 4',
+    badge: 'BASIC 4',
     title: '연속 콤보(Combo)',
-    clearSummary: '콤보 폭발! 쉬지 않고 계속 줄을 지우면 추가 공격(+1~5줄)이 누적됩니다.',
+    clearSummary: '콤보 폭발! 2-COMBO(3연속 클리어)부터 추가 공격이 붙고 이어질수록 폭증합니다.',
     targetCells: [
       { x: 8, y: 18 },
       { x: 9, y: 18 },
@@ -355,16 +723,12 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   },
   {
     id: 'tspin-double',
+    track: 'basic',
     stepNumber: 5,
-    badge: 'STEP 5',
-    title: 'T-Spin Double',
+    badge: 'BASIC 5',
+    title: 'T-Spin Double 입문',
     clearSummary: 'T-SPIN DOUBLE! 2줄만 지웠는데 테트리스와 같은 4줄 공격이 터졌습니다!',
-    targetCells: [
-      { x: 3, y: 18 },
-      { x: 4, y: 18 },
-      { x: 5, y: 18 },
-      { x: 4, y: 19 },
-    ],
+    targetCells: getTsdTargetCells(4, 19),
     buildGrid: () =>
       makeGrid([
         'GGGG...GGG',
@@ -372,98 +736,17 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
         'GGGG.GGGGG',
       ]),
     queue: ['T', 'T', 'T', 'I', 'O', 'J'],
-    getLivePrompt: (engine) => {
-      const p = engine.currentPiece;
-      if (!p || p.type !== 'T') {
-        return {
-          action: 'free',
-          symbol: '↻',
-          title: '상단 ↻ 버튼으로 다시 시도!',
-          pcCue: '상단 ↻ 버튼',
-          mobileCue: '상단 ↻ 버튼',
-          accent: 'purple',
-        };
-      }
-
-      // Already rotated into the pocket (rotation 2 at y=17, x=3) -> lock it!
-      if (p.rotation === 2 && p.x === 3 && p.y >= 17) {
-        return {
-          action: 'hardDrop',
-          symbol: '⤓',
-          title: '성공! 지금 내려놓기!',
-          pcCue: 'Space 키',
-          mobileCue: '아래로 플릭 ↓',
-          accent: 'green',
-        };
-      }
-
-      // Step A: Rotate T clockwise once into vertical right-facing shape (rotation === 1)
-      if (p.rotation !== 1) {
-        return {
-          action: 'rotateCW',
-          symbol: '↻',
-          title: '먼저 세로(ㅏ)로 회전!',
-          pcCue: '↑ 키 1번',
-          mobileCue: '오른쪽 화면 탭',
-          accent: 'purple',
-          highlightTapSide: 'right',
-        };
-      }
-
-      // Step B: Align vertical stem over col 4 (x === 3)
-      if (p.x < 3) {
-        return {
-          action: 'right',
-          symbol: '→',
-          title: '홈 입구로 오른쪽 이동',
-          pcCue: '→ 키',
-          mobileCue: '오른쪽으로 드래그',
-          accent: 'cyan',
-        };
-      }
-      if (p.x > 3) {
-        return {
-          action: 'left',
-          symbol: '←',
-          title: '홈 입구로 왼쪽 이동',
-          pcCue: '← 키',
-          mobileCue: '왼쪽으로 드래그',
-          accent: 'cyan',
-        };
-      }
-
-      // Step C: Soft drop down until touching the pocket floor (do NOT hard drop!)
-      if (!engine.isTouchingGround()) {
-        return {
-          action: 'down',
-          symbol: '↓',
-          title: '바닥까지 천천히 내리기!',
-          pcCue: '↓ 키 꾹 (Space 금지!)',
-          mobileCue: '천천히 아래로 드래그 (플릭 금지!)',
-          accent: 'gold',
-        };
-      }
-
-      // Step D: Touching floor in pocket -> Rotate CW to tuck into the overhang!
-      return {
-        action: 'rotateCW',
-        symbol: '↻',
-        title: '지금 회전해서 쏙 끼우기!',
-        pcCue: '↑ 키 1번!',
-        mobileCue: '오른쪽 화면 1번 탭!',
-        accent: 'purple',
-        highlightTapSide: 'right',
-      };
-    },
+    getLivePrompt: (engine) => guideTSpinDouble(engine, 4, 19, 'cw'),
     checkComplete: (_engine, lastClear) =>
       Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
   },
   {
     id: 'b2b',
+    track: 'basic',
     stepNumber: 6,
-    badge: 'STEP 6',
+    badge: 'BASIC 6',
     title: 'Back-to-Back (연속 필살기)',
-    clearSummary: '마스터 완료! Tetris나 T-Spin을 연속 성공하면 매번 +1줄 보너스가 붙습니다!',
+    clearSummary: '입문 코스 완료! 이제 중·고급 코스에서 직접 T-Spin을 만들고 활용하는 법을 익혀보세요!',
     targetCells: [
       { x: 9, y: 16 },
       { x: 9, y: 17 },
@@ -503,6 +786,511 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   },
 ];
 
+/* ============================================================================
+ * TRACK 2: ADVANCED T-SPIN & PRO TECHNIQUE STEPS (ADV 1 ~ 6)
+ * ============================================================================ */
+export const ADVANCED_TUTORIAL_STEPS: TutorialStep[] = [
+  {
+    id: 'adv-setup-tsd',
+    track: 'advanced',
+    stepNumber: 1,
+    badge: 'ADV 1',
+    title: 'T-Spin 지붕 직접 만들기',
+    clearSummary:
+      '실전 T-Spin의 비밀! Z/S 블록으로 홈 위에 지붕을 딱 1칸만 덮으면 언제든 T-Spin 4줄 공격이 열립니다.',
+    targetCells: getTsdTargetCells(4, 19),
+    getTargetCells: (engine) =>
+      engine.currentPiece?.type === 'Z'
+        ? [
+            { x: 1, y: 16 },
+            { x: 2, y: 16 },
+            { x: 2, y: 17 },
+            { x: 3, y: 17 },
+          ]
+        : getTsdTargetCells(4, 19),
+    buildGrid: () =>
+      makeGrid([
+        'GG.....GGG',
+        'GGG...GGGG',
+        'GGGG.GGGGG',
+      ]),
+    queue: ['Z', 'T', 'T', 'I', 'O', 'L'],
+    getLivePrompt: (engine) => {
+      const p = engine.currentPiece;
+      if (p?.type === 'Z') {
+        return guideSetupPlacement(
+          p,
+          [0, 2],
+          1,
+          'Z를 가로 모양으로!',
+          '[1/2] Z로 지붕(오버행) 씌우기!'
+        );
+      }
+      return guideTSpinDouble(engine, 4, 19, 'cw', '2/2');
+    },
+    checkComplete: (_engine, lastClear) =>
+      Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+  },
+  {
+    id: 'adv-ccw-tsd',
+    track: 'advanced',
+    stepNumber: 2,
+    badge: 'ADV 2',
+    title: '반대쪽 지붕 T-Spin (↺)',
+    clearSummary:
+      '완벽해요! 지붕이 오른쪽에 있으면 반시계(Z / 모바일 왼쪽 탭)로 끼웁니다. 양쪽 방향을 모두 쓰면 기회가 2배!',
+    targetCells: getTsdTargetCells(5, 19),
+    buildGrid: () =>
+      makeGrid([
+        'GGG...GGGG',
+        'GGGG...GGG',
+        'GGGGG.GGGG',
+      ]),
+    queue: ['T', 'T', 'T', 'I', 'O', 'L'],
+    getLivePrompt: (engine) => guideTSpinDouble(engine, 5, 19, 'ccw'),
+    checkComplete: (_engine, lastClear) =>
+      Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+  },
+  {
+    id: 'adv-tst',
+    track: 'advanced',
+    stepNumber: 3,
+    badge: 'ADV 3',
+    title: 'T-Spin Triple (6줄 폭딜!)',
+    clearSummary:
+      'T-SPIN TRIPLE (+6줄 공격)! SRS 5번째 벽차기 킥으로 T 블록이 아래로 2칸 워프하며 최강 6줄 폭딜이 터집니다!',
+    targetCells: getTstTargetCells(5, 'cw'),
+    buildGrid: () =>
+      makeGrid([
+        'GGGGGG....',
+        'GGGGG.....',
+        'GGGGG.GGGG',
+        'GGGGG..GGG',
+        'GGGGG.GGGG',
+      ]),
+    queue: ['T', 'T', 'T', 'I', 'O', 'L'],
+    getLivePrompt: (engine) => guideTSpinTriple(engine, 5, 'cw'),
+    checkComplete: (_engine, lastClear) =>
+      Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 3),
+  },
+  {
+    id: 'adv-b2b-tsd',
+    track: 'advanced',
+    stepNumber: 4,
+    badge: 'ADV 4',
+    title: '연속 T-Spin (B2B × 2)',
+    clearSummary:
+      '총 9줄 연속 폭격(4줄 + B2B 5줄)! 1차 TSD로 윗층을 지우면 남은 지붕이 자동으로 아래층 TSD 지붕이 됩니다.',
+    targetCells: getTsdTargetCells(4, 17),
+    getTargetCells: (engine) =>
+      engine.tSpins === 0 ? getTsdTargetCells(4, 17) : getTsdTargetCells(6, 19),
+    buildGrid: () =>
+      makeGrid([
+        'GGGG...GGG',
+        'GGG...GGGG',
+        'GGGG.GGGGG',
+        'GGGGG...GG',
+        'GGGGGG.GGG',
+      ]),
+    queue: ['T', 'T', 'T', 'I', 'O', 'L'],
+    getLivePrompt: (engine) =>
+      engine.tSpins === 0
+        ? guideTSpinDouble(engine, 4, 17, 'cw', '1차 ↻')
+        : guideTSpinDouble(engine, 6, 19, 'ccw', '2차 ↺ B2B'),
+    checkComplete: (engine, lastClear) =>
+      Boolean(lastClear && lastClear.isTSpin && lastClear.isB2B && engine.tSpins >= 2),
+  },
+  {
+    id: 'adv-tki3',
+    track: 'advanced',
+    stepNumber: 5,
+    badge: 'ADV 5',
+    title: '국민 오프닝 TKI-3 선공',
+    clearSummary:
+      'TKI-3 완성! 시작 직후 첫 7블록만으로 5초 만에 4줄 T-Spin 선공을 날리는 1v1 프로 표준 오프닝입니다.',
+    targetCells: getTsdTargetCells(4, 19),
+    getTargetCells: (engine) => {
+      if (engine.currentPiece?.type === 'J') {
+        return [
+          { x: 0, y: 16 },
+          { x: 1, y: 16 },
+          { x: 0, y: 17 },
+          { x: 0, y: 18 },
+        ];
+      }
+      if (engine.currentPiece?.type === 'S') {
+        return [
+          { x: 2, y: 17 },
+          { x: 3, y: 17 },
+          { x: 1, y: 18 },
+          { x: 2, y: 18 },
+        ];
+      }
+      return getTsdTargetCells(4, 19);
+    },
+    buildGrid: () =>
+      makeGrid([
+        '.......Z..',
+        '......ZZ..',
+        '......ZLOO',
+        'IIII.LLLOO',
+      ]),
+    queue: ['S', 'J', 'T', 'T', 'I', 'O'],
+    getLivePrompt: (engine) => {
+      const p = engine.currentPiece;
+      if (p?.type === 'S') {
+        return guideSetupPlacement(
+          p,
+          [0, 2],
+          1,
+          '[1/3] S를 가로로 맞추기!',
+          '[1/3] S로 T-Spin 지붕 덮기!'
+        );
+      }
+      if (p?.type === 'J') {
+        return guideSetupPlacement(
+          p,
+          [1],
+          0,
+          '[2/3] J를 세로(┌)로 1번 회전!',
+          '[2/3] 왼쪽 벽에 J 기둥 세우기!'
+        );
+      }
+      return guideTSpinDouble(engine, 4, 19, 'cw', '3/3 TSD');
+    },
+    checkComplete: (_engine, lastClear) =>
+      Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+  },
+  {
+    id: 'adv-perfect-clear',
+    track: 'advanced',
+    stepNumber: 6,
+    badge: 'ADV 6',
+    title: '퍼펙트 클리어 (+10줄)',
+    clearSummary:
+      'PERFECT CLEAR (+14줄 총공격)! 보드 블록을 0개로 만들면 상대를 한 방에 끝내는 초대형 공격이 날아갑니다!',
+    targetCells: [
+      { x: 6, y: 16 },
+      { x: 7, y: 16 },
+      { x: 8, y: 16 },
+      { x: 6, y: 17 },
+    ],
+    getTargetCells: (engine) =>
+      engine.currentPiece?.type === 'L'
+        ? [
+            { x: 6, y: 16 },
+            { x: 7, y: 16 },
+            { x: 8, y: 16 },
+            { x: 6, y: 17 },
+          ]
+        : [
+            { x: 9, y: 16 },
+            { x: 9, y: 17 },
+            { x: 9, y: 18 },
+            { x: 9, y: 19 },
+          ],
+    buildGrid: () =>
+      makeGrid([
+        'GGGGGG....',
+        'GGGGGG.GG.',
+        'GGGGGGGGG.',
+        'GGGGGGGGG.',
+      ]),
+    queue: ['L', 'I', 'O', 'T', 'J', 'S'],
+    getLivePrompt: (engine) => {
+      const p = engine.currentPiece;
+      if (p?.type === 'L') {
+        return guideSetupPlacement(
+          p,
+          [2],
+          6,
+          '[1/2] L을 180°(2번) 회전!',
+          '[1/2] 빈 홈에 L 끼워 맞추기!'
+        );
+      }
+      if (p?.type === 'I') {
+        return guideVerticalIToRightWell(p, '[2/2] I로 퍼펙트 클리어!');
+      }
+      return {
+        action: 'free',
+        symbol: '↻',
+        title: '상단 ↻ 버튼으로 다시 시도!',
+        pcCue: '상단 ↻ 버튼',
+        mobileCue: '상단 ↻ 버튼',
+        accent: 'gold',
+      };
+    },
+    checkComplete: (_engine, lastClear) => Boolean(lastClear && lastClear.isPerfectClear),
+  },
+];
+
+export const TUTORIAL_STEPS: TutorialStep[] = [
+  ...BASIC_TUTORIAL_STEPS,
+  ...ADVANCED_TUTORIAL_STEPS,
+];
+
+export function getStepsForTrack(track: 'basic' | 'advanced'): TutorialStep[] {
+  return track === 'basic' ? BASIC_TUTORIAL_STEPS : ADVANCED_TUTORIAL_STEPS;
+}
+
+/* ============================================================================
+ * TRACK 3: INFINITE T-SPIN PRACTICE DRILL GENERATOR
+ * ============================================================================ */
+let drillUidCounter = 1;
+
+function pickRandom<T>(items: T[]): T {
+  return items[Math.floor(Math.random() * items.length)];
+}
+
+export function generateDrillScenario(lastCategory?: DrillCategory): DrillScenario {
+  const categories: DrillCategory[] = ['tsd-cw', 'tsd-ccw', 'setup-tsd', 'tst'];
+  // Avoid repeating the exact same category twice in a row when possible
+  const pool = lastCategory ? categories.filter((c) => c !== lastCategory) : categories;
+  const category = pickRandom(pool);
+  return createDrillScenarioBySpec(category);
+}
+
+// Deterministic builder (also useful for testing all drill archetypes!)
+export function createDrillScenarioBySpec(
+  category: DrillCategory,
+  forcedVariant?: { cx?: number; mirror?: boolean }
+): DrillScenario {
+  const uid = drillUidCounter++;
+
+  if (category === 'tsd-cw') {
+    const cx = forcedVariant?.cx ?? pickRandom([3, 4, 5, 6]);
+    const topHoles = [cx, cx + 1];
+    if (cx + 2 < COLS) topHoles.push(cx + 2);
+    const buildGrid = () =>
+      makeGrid([
+        makeRowWithHoles(topHoles),
+        makeRowWithHoles([cx - 1, cx, cx + 1]),
+        makeRowWithHoles([cx]),
+      ]);
+    return {
+      uid,
+      category,
+      badge: 'DRILL · TSD ↻',
+      title: 'T-Spin Double (시계 ↻)',
+      subtitle: '왼쪽 지붕 아래로 T를 끼워 2줄 클리어',
+      goalLabel: 'T-SPIN DOUBLE',
+      buildGrid,
+      queue: ['T', 'I', 'O', 'L', 'J', 'S'],
+      getTargetCells: () => getTsdTargetCells(cx, 19),
+      getLivePrompt: (engine) => guideTSpinDouble(engine, cx, 19, 'cw'),
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 1 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+    };
+  }
+
+  if (category === 'tsd-ccw') {
+    const cx = forcedVariant?.cx ?? pickRandom([3, 4, 5, 6]);
+    const topHoles = [cx - 1, cx];
+    if (cx - 2 >= 0) topHoles.push(cx - 2);
+    const buildGrid = () =>
+      makeGrid([
+        makeRowWithHoles(topHoles),
+        makeRowWithHoles([cx - 1, cx, cx + 1]),
+        makeRowWithHoles([cx]),
+      ]);
+    return {
+      uid,
+      category,
+      badge: 'DRILL · TSD ↺',
+      title: 'T-Spin Double (반시계 ↺)',
+      subtitle: '오른쪽 지붕 아래로 T를 반시계 회전',
+      goalLabel: 'T-SPIN DOUBLE',
+      buildGrid,
+      queue: ['T', 'I', 'O', 'L', 'J', 'S'],
+      getTargetCells: () => getTsdTargetCells(cx, 19),
+      getLivePrompt: (engine) => guideTSpinDouble(engine, cx, 19, 'ccw'),
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 1 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+    };
+  }
+
+  if (category === 'setup-tsd') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    if (!mirror) {
+      // Z builds left overhang at (cx - 1, 17), then T spins CW
+      const cx = forcedVariant?.cx ?? pickRandom([4, 5, 6]);
+      const zMinCol = cx - 3;
+      const topHoles = [cx - 2, cx - 1, cx, cx + 1];
+      if (cx + 2 < COLS) topHoles.push(cx + 2);
+      const buildGrid = () =>
+        makeGrid([
+          makeRowWithHoles(topHoles),
+          makeRowWithHoles([cx - 1, cx, cx + 1]),
+          makeRowWithHoles([cx]),
+        ]);
+      return {
+        uid,
+        category,
+        badge: 'DRILL · SETUP',
+        title: '지붕 제작 → TSD (Z + T)',
+        subtitle: 'Z로 왼쪽 지붕을 1칸 덮은 뒤 T-Spin Double!',
+        goalLabel: 'SETUP + TSD',
+        buildGrid,
+        queue: ['Z', 'T', 'I', 'O', 'L', 'J'],
+        getTargetCells: (engine) =>
+          engine.currentPiece?.type === 'Z'
+            ? [
+                { x: zMinCol, y: 16 },
+                { x: zMinCol + 1, y: 16 },
+                { x: zMinCol + 1, y: 17 },
+                { x: zMinCol + 2, y: 17 },
+              ]
+            : getTsdTargetCells(cx, 19),
+        getLivePrompt: (engine) => {
+          const p = engine.currentPiece;
+          if (p?.type === 'Z') {
+            return guideSetupPlacement(
+              p,
+              [0, 2],
+              zMinCol,
+              'Z를 가로로 맞추기!',
+              '[1/2] Z로 왼쪽 지붕 덮기!'
+            );
+          }
+          return guideTSpinDouble(engine, cx, 19, 'cw', '2/2');
+        },
+        checkComplete: (_engine, lastClear) =>
+          Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced >= 2 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+      };
+    }
+
+    // S builds right overhang at (cx + 1, 17), then T spins CCW
+    const cx = forcedVariant?.cx ?? pickRandom([3, 4, 5]);
+    const sMinCol = cx + 1;
+    const topHoles = [cx - 1, cx, cx + 1, cx + 2];
+    if (cx - 2 >= 0) topHoles.push(cx - 2);
+    const buildGrid = () =>
+      makeGrid([
+        makeRowWithHoles(topHoles),
+        makeRowWithHoles([cx - 1, cx, cx + 1]),
+        makeRowWithHoles([cx]),
+      ]);
+    return {
+      uid,
+      category,
+      badge: 'DRILL · SETUP',
+      title: '지붕 제작 → TSD (S + T)',
+      subtitle: 'S로 오른쪽 지붕을 1칸 덮은 뒤 반시계 TSD!',
+      goalLabel: 'SETUP + TSD',
+      buildGrid,
+      queue: ['S', 'T', 'I', 'O', 'L', 'J'],
+      getTargetCells: (engine) =>
+        engine.currentPiece?.type === 'S'
+          ? [
+              { x: sMinCol + 1, y: 16 },
+              { x: sMinCol + 2, y: 16 },
+              { x: sMinCol, y: 17 },
+              { x: sMinCol + 1, y: 17 },
+            ]
+          : getTsdTargetCells(cx, 19),
+      getLivePrompt: (engine) => {
+        const p = engine.currentPiece;
+        if (p?.type === 'S') {
+          return guideSetupPlacement(
+            p,
+            [0, 2],
+            sMinCol,
+            'S를 가로로 맞추기!',
+            '[1/2] S로 오른쪽 지붕 덮기!'
+          );
+        }
+        return guideTSpinDouble(engine, cx, 19, 'ccw', '2/2');
+      },
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 2 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+    };
+  }
+
+  // category === 'tst'
+  const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+  if (!mirror) {
+    // CW TST (0->1 kick #4): overhang at (cx, 15), entry shaft at cx+1..cx+3
+    const cx = forcedVariant?.cx ?? pickRandom([4, 5, 6]);
+    const row15Holes: number[] = [];
+    const row16Holes: number[] = [cx];
+    for (let x = cx + 1; x < COLS; x++) {
+      row15Holes.push(x);
+      row16Holes.push(x);
+    }
+    const buildGrid = () =>
+      makeGrid([
+        makeRowWithHoles(row15Holes),
+        makeRowWithHoles(row16Holes),
+        makeRowWithHoles([cx]),
+        makeRowWithHoles([cx, cx + 1]),
+        makeRowWithHoles([cx]),
+      ]);
+    return {
+      uid,
+      category,
+      badge: 'DRILL · TST ↻',
+      title: 'T-Spin Triple (시계 ↻)',
+      subtitle: '지붕 밑으로 1칸 밀어 시계 회전 3줄 폭딜!',
+      goalLabel: 'T-SPIN TRIPLE',
+      buildGrid,
+      queue: ['T', 'I', 'O', 'L', 'J', 'S'],
+      getTargetCells: () => getTstTargetCells(cx, 'cw'),
+      getLivePrompt: (engine) => guideTSpinTriple(engine, cx, 'cw'),
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 3),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 1 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 3)),
+    };
+  }
+
+  // CCW TST (0->3 kick #4): overhang at (cx, 15), entry shaft at 0..cx-1
+  const cx = forcedVariant?.cx ?? pickRandom([3, 4, 5]);
+  const row15Holes: number[] = [];
+  const row16Holes: number[] = [cx];
+  for (let x = 0; x < cx; x++) {
+    row15Holes.push(x);
+    row16Holes.push(x);
+  }
+  const buildGrid = () =>
+    makeGrid([
+      makeRowWithHoles(row15Holes),
+      makeRowWithHoles(row16Holes),
+      makeRowWithHoles([cx]),
+      makeRowWithHoles([cx - 1, cx]),
+      makeRowWithHoles([cx]),
+    ]);
+  return {
+    uid,
+    category,
+    badge: 'DRILL · TST ↺',
+    title: 'T-Spin Triple (반시계 ↺)',
+    subtitle: '지붕 밑으로 1칸 밀어 반시계 회전 3줄 폭딜!',
+    goalLabel: 'T-SPIN TRIPLE',
+    buildGrid,
+    queue: ['T', 'I', 'O', 'L', 'J', 'S'],
+    getTargetCells: () => getTstTargetCells(cx, 'ccw'),
+    getLivePrompt: (engine) => guideTSpinTriple(engine, cx, 'ccw'),
+    checkComplete: (_engine, lastClear) =>
+      Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 3),
+    checkFailed: (engine, lastClear) =>
+      engine.isGameOver ||
+      (engine.piecesPlaced >= 1 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 3)),
+  };
+}
+
 export function loadCompletedTutorialIds(): string[] {
   try {
     const raw = localStorage.getItem(TUTORIAL_PROGRESS_KEY);
@@ -526,4 +1314,27 @@ export function markTutorialStepCompleted(stepId: string): string[] {
     return next;
   }
   return current;
+}
+
+export function loadDrillStats(): DrillStats {
+  try {
+    const raw = localStorage.getItem(DRILL_STATS_KEY);
+    if (!raw) return { bestStreak: 0, totalSolved: 0, totalSec: 0 };
+    const parsed = JSON.parse(raw) as Partial<DrillStats>;
+    return {
+      bestStreak: typeof parsed.bestStreak === 'number' ? parsed.bestStreak : 0,
+      totalSolved: typeof parsed.totalSolved === 'number' ? parsed.totalSolved : 0,
+      totalSec: typeof parsed.totalSec === 'number' ? parsed.totalSec : 0,
+    };
+  } catch {
+    return { bestStreak: 0, totalSolved: 0, totalSec: 0 };
+  }
+}
+
+export function saveDrillStats(stats: DrillStats) {
+  try {
+    localStorage.setItem(DRILL_STATS_KEY, JSON.stringify(stats));
+  } catch {
+    // ignore
+  }
 }

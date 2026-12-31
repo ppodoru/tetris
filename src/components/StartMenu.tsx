@@ -49,6 +49,7 @@ interface StartMenuProps {
   onStartSprint: () => void;
   onStartMarathon: () => void;
   onStartTutorial: () => void;
+  onStartTSpinDojo: () => void;
   onOpenAttackGuide: () => void;
   onCreateRoom: () => void;
   onOpenJoin: () => void;
@@ -125,6 +126,7 @@ const StartMenu: React.FC<StartMenuProps> = ({
   onStartSprint,
   onStartMarathon,
   onStartTutorial,
+  onStartTSpinDojo,
   onOpenAttackGuide,
   onCreateRoom,
   onOpenJoin,
@@ -352,26 +354,31 @@ const StartMenu: React.FC<StartMenuProps> = ({
                 </button>
               </div>
 
-              {/* 4. SLEEK BOTTOM DOCK: TUTORIAL + ATTACK GUIDE + CAREER STATS */}
+              {/* 4. SLEEK BOTTOM DOCK: TRAINING DOJO + T-SPIN DRILL + ATTACK GUIDE + CAREER STATS */}
               <div className="home-bottom-dock">
                 <div className="dock-actions">
                   <button type="button" className="dock-btn tutorial" onClick={onStartTutorial}>
                     <IconBook size={16} />
                     <div className="dock-btn-copy">
                       <strong>
-                        마스터 튜토리얼
+                        트레이닝 도장
                         {completedTutorialCount < totalTutorials && (
-                          <span className="new-pill">추천</span>
+                          <span className="new-pill">입문·고급</span>
                         )}
                       </strong>
                       <small>
-                        T-Spin · 상쇄 실습 ({completedTutorialCount}/{totalTutorials} · {tutPct}%)
+                        입문·T-Spin·TST·무한연습 ({completedTutorialCount}/{totalTutorials} · {tutPct}%)
                       </small>
                     </div>
                   </button>
 
+                  <button type="button" className="dock-btn tspin" onClick={onStartTSpinDojo}>
+                    <IconBolt size={15} />
+                    <span>T-Spin</span>
+                  </button>
+
                   <button type="button" className="dock-btn guide" onClick={onOpenAttackGuide}>
-                    <IconSwords size={16} />
+                    <IconSwords size={15} />
                     <span>공격표</span>
                   </button>
                 </div>

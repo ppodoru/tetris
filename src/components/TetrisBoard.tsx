@@ -30,6 +30,7 @@ interface TetrisBoardProps {
   mobileOpponent?: MobileOpponentInfo;
   targetCells?: Array<{ x: number; y: number }>;
   livePrompt?: LiveCoachPrompt | null;
+  hideWatermark?: boolean;
   clearOverlay?: React.ReactNode;
 }
 
@@ -314,6 +315,7 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
       mobileOpponent,
       targetCells,
       livePrompt,
+      hideWatermark = false,
       clearOverlay,
     },
     ref
@@ -573,7 +575,7 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
             ctx.stroke();
 
             // 2.5 Background HUD watermark: 40L remaining lines + live speed-tiered PPS speedometer
-            if (!isCompact && !engine.isGameOver && !livePrompt) {
+            if (!isCompact && !engine.isGameOver && !livePrompt && !hideWatermark) {
               const sec = elapsedSecRef.current;
               const livePps = sec > 0.4 ? engine.piecesPlaced / sec : 0;
               const liveApm = sec > 1 ? (engine.attackSent / sec) * 60 : 0;
@@ -853,7 +855,7 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
 
       animationFrameId = requestAnimationFrame(render);
       return () => cancelAnimationFrame(animationFrameId);
-    }, [engine, sprintTarget, isCompact, isBattle, livePrompt]);
+    }, [engine, sprintTarget, isCompact, isBattle, livePrompt, hideWatermark]);
 
     const pendingGarbage = engine.getTotalPendingGarbage();
     const pps = elapsedSec > 0.5 ? (engine.piecesPlaced / elapsedSec).toFixed(2) : '0.00';

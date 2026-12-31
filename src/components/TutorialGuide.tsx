@@ -1,6 +1,15 @@
 import React from 'react';
-import { ATTACK_TABLE, TUTORIAL_STEPS, type TutorialStep } from '../tutorial';
 import {
+  ADVANCED_TUTORIAL_STEPS,
+  ATTACK_TABLE,
+  BASIC_TUTORIAL_STEPS,
+  type DrillScenario,
+  type DrillStats,
+  type TrainingTrack,
+  type TutorialStep,
+} from '../tutorial';
+import {
+  IconBolt,
   IconBook,
   IconCheck,
   IconChevronLeft,
@@ -11,132 +20,334 @@ import {
 } from './Icons';
 
 interface TutorialTopBarProps {
+  track: TrainingTrack;
+  onSelectTrack: (track: TrainingTrack) => void;
   step: TutorialStep;
   stepIndex: number;
+  trackTotal: number;
   completedIds: string[];
   onSelectStep: (idx: number) => void;
   onRetryStep: () => void;
   onOpenGuideModal: () => void;
+  // Drill mode props
+  drillScenario: DrillScenario | null;
+  drillHintsOn: boolean;
+  onToggleDrillHints: () => void;
+  drillStreak: number;
+  drillStats: DrillStats;
+  onNextDrill: () => void;
 }
 
 export const TutorialTopBar: React.FC<TutorialTopBarProps> = ({
+  track,
+  onSelectTrack,
   step,
   stepIndex,
+  trackTotal,
   completedIds,
   onSelectStep,
   onRetryStep,
   onOpenGuideModal,
+  drillScenario,
+  drillHintsOn,
+  onToggleDrillHints,
+  drillStreak,
+  drillStats,
+  onNextDrill,
 }) => {
-  const total = TUTORIAL_STEPS.length;
   const isDone = completedIds.includes(step.id);
+  const basicDone = BASIC_TUTORIAL_STEPS.filter((s) => completedIds.includes(s.id)).length;
+  const advDone = ADVANCED_TUTORIAL_STEPS.filter((s) => completedIds.includes(s.id)).length;
+  const avgSec =
+    drillStats.totalSolved > 0 ? (drillStats.totalSec / drillStats.totalSolved).toFixed(1) : '--';
 
   return (
-    <div className="tutorial-topbar" onPointerDown={(e) => e.stopPropagation()}>
-      <button
-        type="button"
-        className="tut-nav-btn"
-        disabled={stepIndex === 0}
-        onClick={() => onSelectStep(stepIndex - 1)}
-        aria-label="이전 단계"
-      >
-        <IconChevronLeft size={17} />
-      </button>
-
-      <div className="tut-bar-center">
-        <div className="tut-bar-title">
-          <span className="tut-badge">
-            {step.stepNumber}/{total}
-          </span>
-          <strong>{step.title}</strong>
-          {isDone && (
-            <span className="tut-done-tag">
-              <IconCheck size={10} />
-            </span>
-          )}
-        </div>
-        <div className="mini-progress-track">
-          <div
-            className="mini-progress-fill gold"
-            style={{ width: `${((stepIndex + 1) / total) * 100}%` }}
-          />
-        </div>
+    <div className="tutorial-topbar-wrap" onPointerDown={(e) => e.stopPropagation()}>
+      {/* ROW 1: 3-TRACK DOJO SWITCHER */}
+      <div className="dojo-track-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={track === 'basic'}
+          className={`dojo-track-tab ${track === 'basic' ? 'active' : ''}`}
+          onClick={() => onSelectTrack('basic')}
+        >
+          <span>입문 코스</span>
+          <em>
+            {basicDone}/{BASIC_TUTORIAL_STEPS.length}
+          </em>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={track === 'advanced'}
+          className={`dojo-track-tab adv ${track === 'advanced' ? 'active' : ''}`}
+          onClick={() => onSelectTrack('advanced')}
+        >
+          <span>고급 T-Spin</span>
+          <em>
+            {advDone}/{ADVANCED_TUTORIAL_STEPS.length}
+          </em>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={track === 'drill'}
+          className={`dojo-track-tab drill ${track === 'drill' ? 'active' : ''}`}
+          onClick={() => onSelectTrack('drill')}
+        >
+          <IconBolt size={12} />
+          <span>무한 연습</span>
+          {drillStats.bestStreak > 0 && <em>🔥{drillStats.bestStreak}</em>}
+        </button>
       </div>
 
-      <button
-        type="button"
-        className="tut-nav-btn"
-        disabled={stepIndex >= total - 1}
-        onClick={() => onSelectStep(stepIndex + 1)}
-        aria-label="다음 단계"
-      >
-        <IconChevronRight size={17} />
-      </button>
+      {/* ROW 2: STEP NAV OR DRILL CONTROL BAR */}
+      {track !== 'drill' ? (
+        <div className="tutorial-topbar">
+          <button
+            type="button"
+            className="tut-nav-btn"
+            disabled={stepIndex === 0}
+            onClick={() => onSelectStep(stepIndex - 1)}
+            aria-label="이전 단계"
+          >
+            <IconChevronLeft size={17} />
+          </button>
 
-      <div className="tut-bar-divider" />
+          <div className="tut-bar-center">
+            <div className="tut-bar-title">
+              <span className={`tut-badge ${track === 'advanced' ? 'adv' : ''}`}>
+                {step.stepNumber}/{trackTotal}
+              </span>
+              <strong>{step.title}</strong>
+              {isDone && (
+                <span className="tut-done-tag">
+                  <IconCheck size={10} />
+                </span>
+              )}
+            </div>
+            <div className="mini-progress-track">
+              <div
+                className={`mini-progress-fill ${track === 'advanced' ? 'adv' : 'gold'}`}
+                style={{ width: `${((stepIndex + 1) / trackTotal) * 100}%` }}
+              />
+            </div>
+          </div>
 
-      <button
-        type="button"
-        className="tut-nav-btn"
-        onClick={onRetryStep}
-        title="이 단계 다시하기"
-        aria-label="이 단계 다시하기"
-      >
-        <IconRefresh size={15} />
-      </button>
+          <button
+            type="button"
+            className="tut-nav-btn"
+            disabled={stepIndex >= trackTotal - 1}
+            onClick={() => onSelectStep(stepIndex + 1)}
+            aria-label="다음 단계"
+          >
+            <IconChevronRight size={17} />
+          </button>
 
-      <button
-        type="button"
-        className="tut-nav-btn accent"
-        onClick={onOpenGuideModal}
-        title="1v1 공격표 보기"
-        aria-label="1v1 공격표"
-      >
-        <IconSwords size={15} />
-      </button>
+          <div className="tut-bar-divider" />
+
+          <button
+            type="button"
+            className="tut-nav-btn"
+            onClick={onRetryStep}
+            title="이 단계 다시하기"
+            aria-label="이 단계 다시하기"
+          >
+            <IconRefresh size={15} />
+          </button>
+
+          <button
+            type="button"
+            className="tut-nav-btn accent"
+            onClick={onOpenGuideModal}
+            title="1v1 공격표 보기"
+            aria-label="1v1 공격표"
+          >
+            <IconSwords size={15} />
+          </button>
+        </div>
+      ) : (
+        <div className="tutorial-topbar drill-bar">
+          <div className="drill-meta-col">
+            <div className="tut-bar-title">
+              <span className="tut-badge drill">{drillScenario?.badge || 'DRILL'}</span>
+              <strong>{drillScenario?.title || 'T-Spin 무한 연습'}</strong>
+            </div>
+            <div className="drill-kpi-row">
+              <span className={`drill-kpi streak ${drillStreak >= 3 ? 'hot' : ''}`}>
+                🔥 {drillStreak}연속
+              </span>
+              <span className="drill-kpi">BEST {drillStats.bestStreak}</span>
+              <span className="drill-kpi">⚡ {avgSec}s</span>
+            </div>
+          </div>
+
+          <div className="drill-controls">
+            <button
+              type="button"
+              className={`drill-hint-btn ${drillHintsOn ? 'on' : 'off'}`}
+              onClick={onToggleDrillHints}
+              title="보드 가이드 힌트 켜기/끄기"
+            >
+              {drillHintsOn ? '힌트 ON' : '힌트 OFF'}
+            </button>
+
+            <button
+              type="button"
+              className="tut-nav-btn"
+              onClick={onRetryStep}
+              title="현재 문제 다시하기"
+              aria-label="현재 문제 다시하기"
+            >
+              <IconRefresh size={15} />
+            </button>
+
+            <button
+              type="button"
+              className="tut-nav-btn"
+              onClick={onNextDrill}
+              title="다른 문제로 넘기기"
+              aria-label="다른 문제"
+            >
+              <IconChevronRight size={17} />
+            </button>
+
+            <button
+              type="button"
+              className="tut-nav-btn accent"
+              onClick={onOpenGuideModal}
+              title="1v1 공격표 보기"
+              aria-label="1v1 공격표"
+            >
+              <IconSwords size={15} />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
 
 interface TutorialClearOverlayProps {
+  track: 'basic' | 'advanced';
   step: TutorialStep;
   stepIndex: number;
+  trackTotal: number;
   onNextStep: () => void;
   onRetryStep: () => void;
-  onFinishTutorial: () => void;
+  onAdvanceTrack: () => void;
 }
 
 export const TutorialClearOverlay: React.FC<TutorialClearOverlayProps> = ({
+  track,
   step,
   stepIndex,
+  trackTotal,
   onNextStep,
   onRetryStep,
-  onFinishTutorial,
+  onAdvanceTrack,
 }) => {
-  const isLastStep = stepIndex >= TUTORIAL_STEPS.length - 1;
+  const isLastStep = stepIndex >= trackTotal - 1;
 
   return (
     <div className="tutorial-clear-backdrop" onPointerDown={(e) => e.stopPropagation()}>
       <div className="tutorial-clear-card">
-        <div className="clear-check-circle">
+        <div className={`clear-check-circle ${track === 'advanced' ? 'adv' : ''}`}>
           <IconCheck size={24} />
         </div>
-        <h4>STAGE CLEAR!</h4>
+        <h4>{track === 'advanced' ? 'PRO SKILL CLEAR!' : 'STAGE CLEAR!'}</h4>
         <p>{step.clearSummary}</p>
 
         <div className="clear-card-actions">
           {isLastStep ? (
-            <button type="button" className="btn-accent green full" onClick={onFinishTutorial}>
-              <span>튜토리얼 완료! 홈으로</span>
+            <button type="button" className="btn-accent green full" onClick={onAdvanceTrack}>
+              <span>
+                {track === 'basic'
+                  ? '고급 T-Spin 코스 도전하기 →'
+                  : 'T-Spin 무한 연습 도장 도전 →'}
+              </span>
             </button>
           ) : (
             <button type="button" className="btn-primary full" onClick={onNextStep}>
-              <span>다음 단계 ({stepIndex + 2}/{TUTORIAL_STEPS.length})</span>
+              <span>
+                다음 단계 ({stepIndex + 2}/{trackTotal})
+              </span>
               <IconChevronRight size={16} />
             </button>
           )}
           <button type="button" className="btn-ghost sm full" onClick={onRetryStep}>
             <IconRefresh size={14} />
             <span>한 번 더 연습</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface DrillFeedbackOverlayProps {
+  status: 'success' | 'fail';
+  goalLabel: string;
+  clearSec: number;
+  streak: number;
+  hintsOn: boolean;
+  onRetry: () => void;
+  onNext: () => void;
+  onEnableHints: () => void;
+}
+
+export const DrillFeedbackOverlay: React.FC<DrillFeedbackOverlayProps> = ({
+  status,
+  goalLabel,
+  clearSec,
+  streak,
+  hintsOn,
+  onRetry,
+  onNext,
+  onEnableHints,
+}) => {
+  if (status === 'success') {
+    return (
+      <div className="drill-success-toast" onPointerDown={(e) => e.stopPropagation()}>
+        <div className="drill-success-badge">
+          <IconCheck size={16} />
+          <span>{goalLabel} 성공!</span>
+        </div>
+        <div className="drill-success-meta">
+          <span>🔥 {streak}연속</span>
+          <span>⚡ {clearSec.toFixed(1)}s</span>
+          <span>다음 문제 준비 중...</span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="tutorial-clear-backdrop" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="tutorial-clear-card fail">
+        <div className="clear-check-circle fail">
+          <IconClose size={22} />
+        </div>
+        <h4>아쉬워요! T-Spin 실패</h4>
+        <p>
+          블록을 바닥까지 <b>천천히 내린 뒤(Soft Drop)</b> 지붕 방향으로 <b>회전</b>시켜 끼워
+          넣으세요.
+        </p>
+
+        <div className="clear-card-actions">
+          <button type="button" className="btn-primary full" onClick={onRetry}>
+            <IconRefresh size={15} />
+            <span>같은 문제 바로 다시 도전</span>
+          </button>
+          {!hintsOn && (
+            <button type="button" className="btn-accent gold full" onClick={onEnableHints}>
+              <span>힌트 켜고 다시 풀기</span>
+            </button>
+          )}
+          <button type="button" className="btn-ghost sm full" onClick={onNext}>
+            <span>다른 랜덤 문제로 넘어가기</span>
+            <IconChevronRight size={14} />
           </button>
         </div>
       </div>
@@ -176,10 +387,10 @@ export const AttackGuideModal: React.FC<AttackGuideModalProps> = ({
               </p>
             </div>
             <div className="guide-rule-card">
-              <strong>T-Spin &amp; 모바일 양방향 회전</strong>
+              <strong>T-Spin 핵심 3단계</strong>
               <p>
-                T 블록을 홈 바닥에 내린 뒤 <b>회전으로 쏙 끼워 넣으면</b> 2줄만 지워도 4줄 공격!
-                모바일은 <b>왼쪽 탭(↺) · 오른쪽 탭(↻)</b>으로 양쪽 모두 가능합니다.
+                ① T-홈 위에 <b>지붕(오버행) 1칸</b> 덮기 → ② 바닥까지 <b>천천히 내리기</b> → ③
+                지붕 방향으로 <b>회전(↻ / ↺)</b>! 모바일은 <b>왼쪽 탭(↺) · 오른쪽 탭(↻)</b> 지원.
               </p>
             </div>
           </div>
@@ -209,7 +420,7 @@ export const AttackGuideModal: React.FC<AttackGuideModalProps> = ({
         <div className="modal-actions">
           {onStartTutorial && (
             <button type="button" className="btn-primary" onClick={onStartTutorial}>
-              실습 튜토리얼 시작하기
+              트레이닝 도장 열기
             </button>
           )}
           <button type="button" className="btn-ghost" onClick={onClose}>

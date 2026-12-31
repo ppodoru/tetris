@@ -10,7 +10,12 @@ import SettingsModal from './components/SettingsModal';
 import GameOverModal from './components/GameOverModal';
 import PauseModal from './components/PauseModal';
 import WelcomeNameModal from './components/WelcomeNameModal';
-import { AttackGuideModal, TutorialClearOverlay, TutorialTopBar } from './components/TutorialGuide';
+import {
+  AttackGuideModal,
+  DrillFeedbackOverlay,
+  TutorialClearOverlay,
+  TutorialTopBar,
+} from './components/TutorialGuide';
 import {
   IconBolt,
   IconBook,
@@ -51,9 +56,17 @@ import {
   type MatchRecord,
 } from './leaderboard';
 import {
-  TUTORIAL_STEPS,
+  ADVANCED_TUTORIAL_STEPS,
+  BASIC_TUTORIAL_STEPS,
+  generateDrillScenario,
+  getStepsForTrack,
   loadCompletedTutorialIds,
+  loadDrillStats,
   markTutorialStepCompleted,
+  saveDrillStats,
+  type DrillScenario,
+  type DrillStats,
+  type TrainingTrack,
 } from './tutorial';
 import {
   clearActiveRoomSession,
@@ -138,15 +151,31 @@ function App() {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [isNewRecord, setIsNewRecord] = useState(false);
 
-  // Tutorial & Attack Guide state
+  // Training Dojo (Basic + Advanced T-Spin + Infinite Drill) & Attack Guide state
+  const [tutorialTrack, setTutorialTrack] = useState<TrainingTrack>('basic');
   const [tutorialStepIdx, setTutorialStepIdx] = useState(0);
   const [isTutorialCleared, setIsTutorialCleared] = useState(false);
   const [completedTutorialIds, setCompletedTutorialIds] = useState<string[]>(
     loadCompletedTutorialIds
   );
+  const [drillScenario, setDrillScenario] = useState<DrillScenario | null>(null);
+  const [drillHintsOn, setDrillHintsOn] = useState(true);
+  const [drillStreak, setDrillStreak] = useState(0);
+  const [drillStats, setDrillStats] = useState<DrillStats>(loadDrillStats);
+  const [drillOutcome, setDrillOutcome] = useState<'playing' | 'success' | 'fail'>('playing');
+  const [drillLastClearSec, setDrillLastClearSec] = useState(0);
   const [isAttackGuideOpen, setIsAttackGuideOpen] = useState(false);
+
+  const tutorialTrackRef = useRef<TrainingTrack>('basic');
   const tutorialStepIdxRef = useRef(0);
   const isTutorialClearedRef = useRef(false);
+  const drillScenarioRef = useRef<DrillScenario | null>(null);
+  const drillStreakRef = useRef(0);
+  const drillStatsRef = useRef<DrillStats>(drillStats);
+  const drillOutcomeRef = useRef<'playing' | 'success' | 'fail'>('playing');
+  const drillStartedAtRef = useRef<number>(0);
+  const drillAutoNextTimerRef = useRef<number | null>(null);
+  const startDrillRef = useRef<(scenario?: DrillScenario, resetStreak?: boolean) => void>(() => {});
 
   // Networking & lobby state
   const [opponentName, setOpponentName] = useState('');
@@ -221,12 +250,43 @@ function App() {
   }, [rematchState]);
 
   useEffect(() => {
+    tutorialTrackRef.current = tutorialTrack;
+  }, [tutorialTrack]);
+
+  useEffect(() => {
     tutorialStepIdxRef.current = tutorialStepIdx;
   }, [tutorialStepIdx]);
 
   useEffect(() => {
     isTutorialClearedRef.current = isTutorialCleared;
   }, [isTutorialCleared]);
+
+  useEffect(() => {
+    drillScenarioRef.current = drillScenario;
+  }, [drillScenario]);
+
+  useEffect(() => {
+    drillStreakRef.current = drillStreak;
+  }, [drillStreak]);
+
+  useEffect(() => {
+    drillStatsRef.current = drillStats;
+  }, [drillStats]);
+
+  useEffect(() => {
+    drillOutcomeRef.current = drillOutcome;
+  }, [drillOutcome]);
+
+  const clearDrillAutoNext = useCallback(() => {
+    if (drillAutoNextTimerRef.current !== null) {
+      window.clearTimeout(drillAutoNextTimerRef.current);
+      drillAutoNextTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => clearDrillAutoNext();
+  }, [clearDrillAutoNext]);
 
   const showToast = useCallback((message: string) => {
     if (toastTimerRef.current !== null) {
@@ -373,12 +433,14 @@ function App() {
     [clearInputTimers, playerEngine, cpuEngine, forceRender]
   );
 
-  // Launch interactive tutorial at a given lesson index
+  // Launch interactive tutorial at a given track ('basic' | 'advanced') and lesson index
   const startTutorialStep = useCallback(
-    (stepIndex: number) => {
-      const clamped = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, stepIndex));
-      const step = TUTORIAL_STEPS[clamped];
+    (track: 'basic' | 'advanced', stepIndex: number) => {
+      const steps = getStepsForTrack(track);
+      const clamped = Math.max(0, Math.min(steps.length - 1, stepIndex));
+      const step = steps[clamped];
 
+      clearDrillAutoNext();
       clearInputTimers();
       playerEngine.loadScenario({
         grid: step.buildGrid(),
@@ -393,9 +455,11 @@ function App() {
       startTimeRef.current = performance.now();
       pausedAccumRef.current = 0;
       pauseStartedRef.current = null;
+      tutorialTrackRef.current = track;
       tutorialStepIdxRef.current = clamped;
       isTutorialClearedRef.current = false;
 
+      setTutorialTrack(track);
       setTutorialStepIdx(clamped);
       setIsTutorialCleared(false);
       setElapsedSec(0);
@@ -409,7 +473,73 @@ function App() {
       forceRender();
       setTimeout(() => appRef.current?.focus(), 0);
     },
-    [clearInputTimers, playerEngine, cpuEngine, forceRender]
+    [clearDrillAutoNext, clearInputTimers, playerEngine, cpuEngine, forceRender]
+  );
+
+  // Launch or continue Infinite T-Spin Practice Drill
+  const startDrill = useCallback(
+    (existingScenario?: DrillScenario, resetStreak = false) => {
+      clearDrillAutoNext();
+      clearInputTimers();
+      const scenario = existingScenario ?? generateDrillScenario(drillScenarioRef.current?.category);
+
+      playerEngine.loadScenario({
+        grid: scenario.buildGrid(),
+        queue: scenario.queue,
+        holdPiece: null,
+        garbageQueue: [],
+      });
+      cpuEngine.reset();
+      playerFxRef.current?.resetFx();
+      bgFxRef.current?.setDanger(false);
+
+      const now = performance.now();
+      startTimeRef.current = now;
+      drillStartedAtRef.current = now;
+      pausedAccumRef.current = 0;
+      pauseStartedRef.current = null;
+      tutorialTrackRef.current = 'drill';
+      drillScenarioRef.current = scenario;
+      drillOutcomeRef.current = 'playing';
+
+      if (resetStreak) {
+        drillStreakRef.current = 0;
+        setDrillStreak(0);
+      }
+
+      setTutorialTrack('drill');
+      setDrillScenario(scenario);
+      setDrillOutcome('playing');
+      setIsTutorialCleared(false);
+      setElapsedSec(0);
+      setIsNewRecord(false);
+      setIsPaused(false);
+      setGameMode('tutorial');
+      setIsGameStarted(true);
+      setCountdown(null);
+      setSessionId((id) => id + 1);
+      soundEngine.stopBgm();
+      forceRender();
+      setTimeout(() => appRef.current?.focus(), 0);
+    },
+    [clearDrillAutoNext, clearInputTimers, playerEngine, cpuEngine, forceRender]
+  );
+
+  useEffect(() => {
+    startDrillRef.current = startDrill;
+  }, [startDrill]);
+
+  const handleSelectDojoTrack = useCallback(
+    (nextTrack: TrainingTrack) => {
+      if (nextTrack === 'drill') {
+        startDrill(undefined, false);
+        return;
+      }
+      const steps = getStepsForTrack(nextTrack);
+      const firstIncomplete = steps.findIndex((s) => !completedTutorialIds.includes(s.id));
+      startTutorialStep(nextTrack, firstIncomplete >= 0 ? firstIncomplete : 0);
+    },
+    [completedTutorialIds, startDrill, startTutorialStep]
   );
 
   // Remote callback registry ref so PeerJS and Socket.IO stay synced with latest handlers
@@ -445,6 +575,27 @@ function App() {
       onLock: () => {
         soundEngine.playLock();
         bgFxRef.current?.setDanger(playerEngine.isDangerState());
+
+        // Check non-clearing failure in Infinite Drill right after lockPiece() finishes
+        if (gameModeRef.current === 'tutorial' && tutorialTrackRef.current === 'drill') {
+          queueMicrotask(() => {
+            if (
+              gameModeRef.current !== 'tutorial' ||
+              tutorialTrackRef.current !== 'drill' ||
+              drillOutcomeRef.current !== 'playing'
+            ) {
+              return;
+            }
+            const scenario = drillScenarioRef.current;
+            if (scenario && scenario.checkFailed(playerEngine, null)) {
+              drillOutcomeRef.current = 'fail';
+              drillStreakRef.current = 0;
+              setDrillOutcome('fail');
+              setDrillStreak(0);
+              soundEngine.playGameOver();
+            }
+          });
+        }
       },
       onLockCells: (cells) => playerFxRef.current?.triggerLock(cells),
       onHardDrop: (evt) => {
@@ -472,15 +623,60 @@ function App() {
         }
         soundEngine.setBgmLevel(playerEngine.level);
 
-        // Interactive Tutorial mission completion check
-        if (gameModeRef.current === 'tutorial' && !isTutorialClearedRef.current) {
-          const step = TUTORIAL_STEPS[tutorialStepIdxRef.current];
-          if (step && step.checkComplete(playerEngine, evt)) {
-            isTutorialClearedRef.current = true;
-            setIsTutorialCleared(true);
-            setCompletedTutorialIds(markTutorialStepCompleted(step.id));
-            soundEngine.playVictory();
-            bgFxRef.current?.pulse('#00e676', 1.15);
+        // Training Dojo completion check (Basic / Advanced / Infinite Drill)
+        if (gameModeRef.current === 'tutorial') {
+          if (tutorialTrackRef.current === 'drill') {
+            const scenario = drillScenarioRef.current;
+            if (scenario && drillOutcomeRef.current === 'playing') {
+              if (scenario.checkComplete(playerEngine, evt)) {
+                const clearSec = Math.max(0.1, (performance.now() - drillStartedAtRef.current) / 1000);
+                const nextStreak = drillStreakRef.current + 1;
+                const prevStats = drillStatsRef.current;
+                const nextStats: DrillStats = {
+                  bestStreak: Math.max(prevStats.bestStreak, nextStreak),
+                  totalSolved: prevStats.totalSolved + 1,
+                  totalSec: prevStats.totalSec + clearSec,
+                };
+                saveDrillStats(nextStats);
+
+                drillOutcomeRef.current = 'success';
+                drillStreakRef.current = nextStreak;
+                drillStatsRef.current = nextStats;
+                setDrillOutcome('success');
+                setDrillStreak(nextStreak);
+                setDrillStats(nextStats);
+                setDrillLastClearSec(clearSec);
+
+                soundEngine.playVictory();
+                bgFxRef.current?.pulse('#c048ff', 1.15);
+
+                clearDrillAutoNext();
+                drillAutoNextTimerRef.current = window.setTimeout(() => {
+                  drillAutoNextTimerRef.current = null;
+                  if (
+                    gameModeRef.current === 'tutorial' &&
+                    tutorialTrackRef.current === 'drill'
+                  ) {
+                    startDrillRef.current(undefined, false);
+                  }
+                }, 950);
+              } else if (scenario.checkFailed(playerEngine, evt)) {
+                drillOutcomeRef.current = 'fail';
+                drillStreakRef.current = 0;
+                setDrillOutcome('fail');
+                setDrillStreak(0);
+                soundEngine.playGameOver();
+              }
+            }
+          } else if (!isTutorialClearedRef.current) {
+            const step = getStepsForTrack(tutorialTrackRef.current)[tutorialStepIdxRef.current];
+            if (step && step.checkComplete(playerEngine, evt)) {
+              isTutorialClearedRef.current = true;
+              setIsTutorialCleared(true);
+              setCompletedTutorialIds(markTutorialStepCompleted(step.id));
+              soundEngine.playVictory();
+              bgFxRef.current?.pulse('#00e676', 1.15);
+            }
           }
         }
 
@@ -557,9 +753,19 @@ function App() {
         soundEngine.playGameOver();
         bgFxRef.current?.setDanger(false);
         if (gameModeRef.current === 'tutorial') {
+          if (tutorialTrackRef.current === 'drill') {
+            if (drillOutcomeRef.current === 'playing') {
+              drillOutcomeRef.current = 'fail';
+              drillStreakRef.current = 0;
+              setDrillOutcome('fail');
+              setDrillStreak(0);
+            }
+            return;
+          }
           // Auto-reset puzzle gracefully if player tops out during tutorial
           showToast('블록이 천장에 닿아 이 단계를 다시 시작합니다');
-          window.setTimeout(() => startTutorialStep(tutorialStepIdxRef.current), 650);
+          const track = tutorialTrackRef.current;
+          window.setTimeout(() => startTutorialStep(track, tutorialStepIdxRef.current), 650);
           return;
         }
         if (gameModeRef.current === 'marathon' && !soloRecordSaved.current) {
@@ -632,6 +838,7 @@ function App() {
     pushSoloSyncToServer,
     showToast,
     startTutorialStep,
+    clearDrillAutoNext,
   ]);
 
   // Cleanup engines & audio on unmount
@@ -889,7 +1096,10 @@ function App() {
     countdown === null &&
     !isGameOver &&
     !isAttackGuideOpen &&
-    !(gameMode === 'tutorial' && isTutorialCleared) &&
+    !(
+      gameMode === 'tutorial' &&
+      (tutorialTrack === 'drill' ? drillOutcome !== 'playing' : isTutorialCleared)
+    ) &&
     !(isPaused && gameMode !== 'remote');
 
   // Keep engine lock delay synced with pause state
@@ -1257,7 +1467,13 @@ function App() {
 
     const preventDefault = (e: Event) => e.preventDefault();
     const preventArenaTouch = (e: Event) => {
-      if ((e.target as HTMLElement)?.closest?.('.tutorial-topbar, .tutorial-clear-backdrop, button')) return;
+      if (
+        (e.target as HTMLElement)?.closest?.(
+          '.tutorial-topbar-wrap, .tutorial-topbar, .tutorial-clear-backdrop, .drill-success-toast, button'
+        )
+      ) {
+        return;
+      }
       e.preventDefault();
     };
     const arenaEl = touchArenaRef.current;
@@ -1326,7 +1542,13 @@ function App() {
 
   const handleArenaPointerDown = (e: React.PointerEvent<HTMLElement>) => {
     if (!isPlayActive || e.pointerType === 'mouse') return;
-    if ((e.target as HTMLElement)?.closest?.('.tutorial-topbar, .tutorial-clear-backdrop, button')) return;
+    if (
+      (e.target as HTMLElement)?.closest?.(
+        '.tutorial-topbar-wrap, .tutorial-topbar, .tutorial-clear-backdrop, .drill-success-toast, button'
+      )
+    ) {
+      return;
+    }
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     gestureRef.current = {
@@ -1636,6 +1858,7 @@ function App() {
   };
 
   const handleReturnToMenu = () => {
+    clearDrillAutoNext();
     clearInputTimers();
     soundEngine.stopBgm();
     bgFxRef.current?.setDanger(false);
@@ -1730,13 +1953,19 @@ function App() {
     return <IconBot size={14} />;
   };
 
+  const activeTrackSteps =
+    tutorialTrack === 'advanced' ? ADVANCED_TUTORIAL_STEPS : BASIC_TUTORIAL_STEPS;
+  const activeTutorialStep = activeTrackSteps[tutorialStepIdx] ?? activeTrackSteps[0];
+
   const modeBadgeLabel =
     gameMode === 'sprint'
       ? '40L SPRINT'
       : gameMode === 'marathon'
         ? 'MARATHON'
         : gameMode === 'tutorial'
-          ? `TUTORIAL ${tutorialStepIdx + 1}/${TUTORIAL_STEPS.length}`
+          ? tutorialTrack === 'drill'
+            ? 'T-SPIN DRILL'
+            : `${tutorialTrack === 'advanced' ? 'ADV' : 'BASIC'} ${tutorialStepIdx + 1}/${activeTrackSteps.length}`
           : gameMode === 'ai'
             ? `VS AI · ${AI_DIFFICULTIES[aiDifficulty].label.toUpperCase()}`
             : gameMode === 'remote'
@@ -1798,10 +2027,31 @@ function App() {
           onStartSprint={() => beginSession('sprint')}
           onStartMarathon={() => beginSession('marathon')}
           onStartTutorial={() => {
-            const firstIncomplete = TUTORIAL_STEPS.findIndex(
+            const basicNext = BASIC_TUTORIAL_STEPS.findIndex(
               (s) => !completedTutorialIds.includes(s.id)
             );
-            startTutorialStep(firstIncomplete >= 0 ? firstIncomplete : 0);
+            if (basicNext >= 0) {
+              startTutorialStep('basic', basicNext);
+              return;
+            }
+            const advNext = ADVANCED_TUTORIAL_STEPS.findIndex(
+              (s) => !completedTutorialIds.includes(s.id)
+            );
+            if (advNext >= 0) {
+              startTutorialStep('advanced', advNext);
+              return;
+            }
+            startDrill(undefined, false);
+          }}
+          onStartTSpinDojo={() => {
+            const advNext = ADVANCED_TUTORIAL_STEPS.findIndex(
+              (s) => !completedTutorialIds.includes(s.id)
+            );
+            if (advNext >= 0) {
+              startTutorialStep('advanced', advNext);
+            } else {
+              startDrill(undefined, false);
+            }
           }}
           onOpenAttackGuide={() => setIsAttackGuideOpen(true)}
           onCreateRoom={handleRequestCreateRoom}
@@ -1893,12 +2143,30 @@ function App() {
           >
             {gameMode === 'tutorial' && (
               <TutorialTopBar
-                step={TUTORIAL_STEPS[tutorialStepIdx]}
+                track={tutorialTrack}
+                onSelectTrack={handleSelectDojoTrack}
+                step={activeTutorialStep}
                 stepIndex={tutorialStepIdx}
+                trackTotal={activeTrackSteps.length}
                 completedIds={completedTutorialIds}
-                onSelectStep={(idx) => startTutorialStep(idx)}
-                onRetryStep={() => startTutorialStep(tutorialStepIdx)}
+                onSelectStep={(idx) =>
+                  startTutorialStep(tutorialTrack === 'advanced' ? 'advanced' : 'basic', idx)
+                }
+                onRetryStep={() =>
+                  tutorialTrack === 'drill'
+                    ? startDrill(drillScenario ?? undefined, false)
+                    : startTutorialStep(
+                        tutorialTrack === 'advanced' ? 'advanced' : 'basic',
+                        tutorialStepIdx
+                      )
+                }
                 onOpenGuideModal={() => setIsAttackGuideOpen(true)}
+                drillScenario={drillScenario}
+                drillHintsOn={drillHintsOn}
+                onToggleDrillHints={() => setDrillHintsOn((v) => !v)}
+                drillStreak={drillStreak}
+                drillStats={drillStats}
+                onNextDrill={() => startDrill(undefined, false)}
               />
             )}
 
@@ -1906,10 +2174,18 @@ function App() {
               <TetrisBoard
                 ref={playerFxRef}
                 engine={playerEngine}
-                title={gameMode === 'tutorial' ? 'TRAINING BOARD' : playerName || 'PLAYER'}
+                title={
+                  gameMode === 'tutorial'
+                    ? tutorialTrack === 'drill'
+                      ? 'T-SPIN DOJO'
+                      : 'TRAINING BOARD'
+                    : playerName || 'PLAYER'
+                }
                 subtitle={
                   gameMode === 'tutorial'
-                    ? TUTORIAL_STEPS[tutorialStepIdx].badge
+                    ? tutorialTrack === 'drill'
+                      ? drillScenario?.badge || 'DRILL'
+                      : activeTutorialStep.badge
                     : gameMode === 'sprint'
                       ? '40L TARGET'
                       : `LV.${playerEngine.level}`
@@ -1918,28 +2194,66 @@ function App() {
                 elapsedSec={elapsedSec}
                 sprintTarget={gameMode === 'sprint' ? SPRINT_TARGET_LINES : undefined}
                 countdown={countdown}
+                hideWatermark={gameMode === 'tutorial'}
                 targetCells={
-                  gameMode === 'tutorial' && !isTutorialCleared
-                    ? TUTORIAL_STEPS[tutorialStepIdx].targetCells
+                  gameMode === 'tutorial'
+                    ? tutorialTrack === 'drill'
+                      ? drillHintsOn && drillOutcome === 'playing' && drillScenario
+                        ? drillScenario.getTargetCells(playerEngine)
+                        : undefined
+                      : !isTutorialCleared
+                        ? activeTutorialStep.getTargetCells
+                          ? activeTutorialStep.getTargetCells(playerEngine)
+                          : activeTutorialStep.targetCells
+                        : undefined
                     : undefined
                 }
                 livePrompt={
-                  gameMode === 'tutorial' && !isTutorialCleared
-                    ? TUTORIAL_STEPS[tutorialStepIdx].getLivePrompt(playerEngine)
+                  gameMode === 'tutorial'
+                    ? tutorialTrack === 'drill'
+                      ? drillHintsOn && drillOutcome === 'playing' && drillScenario
+                        ? drillScenario.getLivePrompt(playerEngine)
+                        : null
+                      : !isTutorialCleared
+                        ? activeTutorialStep.getLivePrompt(playerEngine)
+                        : null
                     : null
                 }
                 clearOverlay={
-                  gameMode === 'tutorial' && isTutorialCleared ? (
-                    <TutorialClearOverlay
-                      step={TUTORIAL_STEPS[tutorialStepIdx]}
-                      stepIndex={tutorialStepIdx}
-                      onNextStep={() => startTutorialStep(tutorialStepIdx + 1)}
-                      onRetryStep={() => startTutorialStep(tutorialStepIdx)}
-                      onFinishTutorial={() => {
-                        showToast('모든 튜토리얼 단계를 마스터했습니다!');
-                        handleReturnToMenu();
-                      }}
-                    />
+                  gameMode === 'tutorial' ? (
+                    tutorialTrack === 'drill' ? (
+                      drillOutcome !== 'playing' && drillScenario ? (
+                        <DrillFeedbackOverlay
+                          status={drillOutcome}
+                          goalLabel={drillScenario.goalLabel}
+                          clearSec={drillLastClearSec}
+                          streak={drillStreak}
+                          hintsOn={drillHintsOn}
+                          onRetry={() => startDrill(drillScenario, false)}
+                          onNext={() => startDrill(undefined, false)}
+                          onEnableHints={() => {
+                            setDrillHintsOn(true);
+                            startDrill(drillScenario, false);
+                          }}
+                        />
+                      ) : undefined
+                    ) : isTutorialCleared ? (
+                      <TutorialClearOverlay
+                        track={tutorialTrack}
+                        step={activeTutorialStep}
+                        stepIndex={tutorialStepIdx}
+                        trackTotal={activeTrackSteps.length}
+                        onNextStep={() => startTutorialStep(tutorialTrack, tutorialStepIdx + 1)}
+                        onRetryStep={() => startTutorialStep(tutorialTrack, tutorialStepIdx)}
+                        onAdvanceTrack={() => {
+                          if (tutorialTrack === 'basic') {
+                            startTutorialStep('advanced', 0);
+                          } else {
+                            startDrill(undefined, false);
+                          }
+                        }}
+                      />
+                    ) : undefined
                   ) : undefined
                 }
                 mobileOpponent={
@@ -2022,7 +2336,14 @@ function App() {
             setTimeout(() => appRef.current?.focus(), 0);
           }}
           onRestart={() =>
-            gameMode === 'tutorial' ? startTutorialStep(tutorialStepIdx) : beginSession(gameMode)
+            gameMode === 'tutorial'
+              ? tutorialTrack === 'drill'
+                ? startDrill(drillScenario ?? undefined, false)
+                : startTutorialStep(
+                    tutorialTrack === 'advanced' ? 'advanced' : 'basic',
+                    tutorialStepIdx
+                  )
+              : beginSession(gameMode)
           }
           onOpenSettings={() => setIsSettingsOpen(true)}
           onQuitToMenu={handleReturnToMenu}
@@ -2055,10 +2376,14 @@ function App() {
             gameMode !== 'tutorial'
               ? () => {
                   setIsAttackGuideOpen(false);
-                  const firstIncomplete = TUTORIAL_STEPS.findIndex(
+                  const advNext = ADVANCED_TUTORIAL_STEPS.findIndex(
                     (s) => !completedTutorialIds.includes(s.id)
                   );
-                  startTutorialStep(firstIncomplete >= 0 ? firstIncomplete : 0);
+                  if (advNext >= 0) {
+                    startTutorialStep('advanced', advNext);
+                  } else {
+                    startDrill(undefined, false);
+                  }
                 }
               : undefined
           }
