@@ -3,7 +3,7 @@ export const ROWS = 20;
 export const BLOCK_SIZE = 30;
 
 export type PieceType = 'I' | 'J' | 'L' | 'O' | 'S' | 'T' | 'Z';
-export type GameMode = 'menu' | 'ai' | 'remote' | 'sprint' | 'marathon';
+export type GameMode = 'menu' | 'ai' | 'remote' | 'sprint' | 'marathon' | 'tutorial';
 export type AIDifficulty = 'easy' | 'normal' | 'hard' | 'master';
 
 export const SPRINT_TARGET_LINES = 40;

@@ -9,8 +9,10 @@ import StartMenu from './components/StartMenu';
 import SettingsModal from './components/SettingsModal';
 import GameOverModal from './components/GameOverModal';
 import PauseModal from './components/PauseModal';
+import { AttackGuideModal, TutorialPanel } from './components/TutorialGuide';
 import {
   IconBolt,
+  IconBook,
   IconBot,
   IconGlobe,
   IconInfinity,
@@ -47,6 +49,11 @@ import {
   type LeaderboardStore,
   type MatchRecord,
 } from './leaderboard';
+import {
+  TUTORIAL_STEPS,
+  loadCompletedTutorialIds,
+  markTutorialStepCompleted,
+} from './tutorial';
 import {
   formatTime,
   getKeyDisplayName,
@@ -123,6 +130,16 @@ function App() {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [isNewRecord, setIsNewRecord] = useState(false);
 
+  // Tutorial & Attack Guide state
+  const [tutorialStepIdx, setTutorialStepIdx] = useState(0);
+  const [isTutorialCleared, setIsTutorialCleared] = useState(false);
+  const [completedTutorialIds, setCompletedTutorialIds] = useState<string[]>(
+    loadCompletedTutorialIds
+  );
+  const [isAttackGuideOpen, setIsAttackGuideOpen] = useState(false);
+  const tutorialStepIdxRef = useRef(0);
+  const isTutorialClearedRef = useRef(false);
+
   // Networking & lobby state
   const [opponentName, setOpponentName] = useState('');
   const [remoteStatus, setRemoteStatus] = useState<'disconnected' | 'waiting' | 'connected'>('disconnected');
@@ -189,6 +206,14 @@ function App() {
   useEffect(() => {
     rematchStateRef.current = rematchState;
   }, [rematchState]);
+
+  useEffect(() => {
+    tutorialStepIdxRef.current = tutorialStepIdx;
+  }, [tutorialStepIdx]);
+
+  useEffect(() => {
+    isTutorialClearedRef.current = isTutorialCleared;
+  }, [isTutorialCleared]);
 
   const showToast = useCallback((message: string) => {
     if (toastTimerRef.current !== null) {
@@ -334,6 +359,45 @@ function App() {
     [clearInputTimers, playerEngine, cpuEngine, forceRender]
   );
 
+  // Launch interactive tutorial at a given lesson index
+  const startTutorialStep = useCallback(
+    (stepIndex: number) => {
+      const clamped = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, stepIndex));
+      const step = TUTORIAL_STEPS[clamped];
+
+      clearInputTimers();
+      playerEngine.loadScenario({
+        grid: step.buildGrid(),
+        queue: step.queue,
+        holdPiece: step.holdPiece ?? null,
+        garbageQueue: step.garbageQueue ?? [],
+      });
+      cpuEngine.reset();
+      playerFxRef.current?.resetFx();
+      bgFxRef.current?.setDanger(false);
+
+      startTimeRef.current = performance.now();
+      pausedAccumRef.current = 0;
+      pauseStartedRef.current = null;
+      tutorialStepIdxRef.current = clamped;
+      isTutorialClearedRef.current = false;
+
+      setTutorialStepIdx(clamped);
+      setIsTutorialCleared(false);
+      setElapsedSec(0);
+      setIsNewRecord(false);
+      setIsPaused(false);
+      setGameMode('tutorial');
+      setIsGameStarted(true);
+      setCountdown(null);
+      setSessionId((id) => id + 1);
+      soundEngine.stopBgm();
+      forceRender();
+      setTimeout(() => appRef.current?.focus(), 0);
+    },
+    [clearInputTimers, playerEngine, cpuEngine, forceRender]
+  );
+
   // Remote callback registry ref so PeerJS and Socket.IO stay synced with latest handlers
   const remoteHandlersRef = useRef<{
     onOpponentAction: (data: GameActionPayload) => void;
@@ -394,6 +458,18 @@ function App() {
         }
         soundEngine.setBgmLevel(playerEngine.level);
 
+        // Interactive Tutorial mission completion check
+        if (gameModeRef.current === 'tutorial' && !isTutorialClearedRef.current) {
+          const step = TUTORIAL_STEPS[tutorialStepIdxRef.current];
+          if (step && step.checkComplete(playerEngine, evt)) {
+            isTutorialClearedRef.current = true;
+            setIsTutorialCleared(true);
+            setCompletedTutorialIds(markTutorialStepCompleted(step.id));
+            soundEngine.playVictory();
+            bgFxRef.current?.pulse('#00e676', 1.15);
+          }
+        }
+
         // 40-Line Sprint completion check
         if (gameModeRef.current === 'sprint' && playerEngine.linesCleared >= SPRINT_TARGET_LINES) {
           playerEngine.markVictory();
@@ -438,6 +514,12 @@ function App() {
         soundEngine.stopBgm();
         soundEngine.playGameOver();
         bgFxRef.current?.setDanger(false);
+        if (gameModeRef.current === 'tutorial') {
+          // Auto-reset puzzle gracefully if player tops out during tutorial
+          showToast('블록이 천장에 닿아 이 단계를 다시 시작합니다');
+          window.setTimeout(() => startTutorialStep(tutorialStepIdxRef.current), 650);
+          return;
+        }
         if (gameModeRef.current === 'marathon' && !soloRecordSaved.current) {
           soloRecordSaved.current = true;
           const { store: updated, isNewRecord: nr } = recordMarathonAchievement(
@@ -506,6 +588,8 @@ function App() {
     forceRender,
     getCurrentElapsedSec,
     pushSoloSyncToServer,
+    showToast,
+    startTutorialStep,
   ]);
 
   // Cleanup engines & audio on unmount
@@ -709,11 +793,12 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [isGameStarted, countdown, syncState]);
 
-  const isSoloMode = gameMode === 'sprint' || gameMode === 'marathon';
+  const isSoloMode = gameMode === 'sprint' || gameMode === 'marathon' || gameMode === 'tutorial';
   const isOpponentDisconnected =
     gameMode === 'remote' && remoteStatus === 'disconnected' && isGameStarted;
   const isGameOver =
     isGameStarted &&
+    gameMode !== 'tutorial' &&
     (playerEngine.isGameOver ||
       (!isSoloMode && cpuEngine.isGameOver) ||
       isOpponentDisconnected);
@@ -722,6 +807,8 @@ function App() {
     isGameStarted &&
     countdown === null &&
     !isGameOver &&
+    !isAttackGuideOpen &&
+    !(gameMode === 'tutorial' && isTutorialCleared) &&
     !(isPaused && gameMode !== 'remote');
 
   // Keep engine lock delay synced with pause state
@@ -756,18 +843,18 @@ function App() {
     return () => window.clearInterval(timer);
   }, [isPlayActive, sessionId]);
 
-  // Dynamic gravity loop based on level
+  // Dynamic gravity loop based on level (slow, relaxed pace in tutorial mode)
   const playerLevel = playerEngine.level;
   useEffect(() => {
     if (!isPlayActive) return;
-    const gravityMs = getGravityMs(playerLevel);
+    const gravityMs = gameMode === 'tutorial' ? 2400 : getGravityMs(playerLevel);
     const interval = window.setInterval(() => {
       playerEngine.move(0, 1);
       forceRender();
       syncState();
     }, gravityMs);
     return () => window.clearInterval(interval);
-  }, [isPlayActive, playerLevel, playerEngine, forceRender, syncState]);
+  }, [isPlayActive, gameMode, playerLevel, playerEngine, forceRender, syncState]);
 
   // Human-like step-by-step AI loop
   useEffect(() => {
@@ -1123,7 +1210,7 @@ function App() {
   };
 
   const runTouchAction = useCallback(
-    (action: 'left' | 'right' | 'down' | 'rotateCW' | 'hardDrop' | 'hold') => {
+    (action: 'left' | 'right' | 'down' | 'rotateCW' | 'rotateCCW' | 'hardDrop' | 'hold') => {
       if (!isPlayActive) return;
       if (action === 'left') {
         haptic(5);
@@ -1136,6 +1223,9 @@ function App() {
       } else if (action === 'rotateCW') {
         haptic(8);
         playerEngine.rotate(true);
+      } else if (action === 'rotateCCW') {
+        haptic(8);
+        playerEngine.rotate(false);
       } else if (action === 'hardDrop') {
         haptic(16);
         playerEngine.hardDrop();
@@ -1227,8 +1317,11 @@ function App() {
       return;
     }
 
+    // Short tap: Left half of screen -> Rotate CCW (↺), Right half -> Rotate CW (↻)
+    // Enables full left & right T-Spins on mobile with zero buttons!
     if (!g.moved && dist < 16 && elapsed < 260) {
-      runTouchAction('rotateCW');
+      const isLeftHalf = e.clientX < window.innerWidth / 2;
+      runTouchAction(isLeftHalf ? 'rotateCCW' : 'rotateCW');
     }
   };
 
@@ -1485,6 +1578,7 @@ function App() {
     if (gameMode === 'sprint') return <IconBolt size={14} />;
     if (gameMode === 'marathon') return <IconInfinity size={14} />;
     if (gameMode === 'remote') return <IconGlobe size={14} />;
+    if (gameMode === 'tutorial') return <IconBook size={14} />;
     return <IconBot size={14} />;
   };
 
@@ -1493,11 +1587,13 @@ function App() {
       ? '40L SPRINT'
       : gameMode === 'marathon'
         ? 'MARATHON'
-        : gameMode === 'ai'
-          ? `VS AI · ${AI_DIFFICULTIES[aiDifficulty].label.toUpperCase()}`
-          : gameMode === 'remote'
-            ? 'ONLINE 1v1'
-            : 'NEON TETRIS';
+        : gameMode === 'tutorial'
+          ? `TUTORIAL ${tutorialStepIdx + 1}/${TUTORIAL_STEPS.length}`
+          : gameMode === 'ai'
+            ? `VS AI · ${AI_DIFFICULTIES[aiDifficulty].label.toUpperCase()}`
+            : gameMode === 'remote'
+              ? 'ONLINE 1v1'
+              : 'NEON TETRIS';
 
   return (
     <div
@@ -1545,9 +1641,17 @@ function App() {
           copiedCode={copiedCode}
           copiedLink={copiedLink}
           leaderboardStore={leaderboardStore}
+          completedTutorialCount={completedTutorialIds.length}
           onStartAI={() => beginSession('ai')}
           onStartSprint={() => beginSession('sprint')}
           onStartMarathon={() => beginSession('marathon')}
+          onStartTutorial={() => {
+            const firstIncomplete = TUTORIAL_STEPS.findIndex(
+              (s) => !completedTutorialIds.includes(s.id)
+            );
+            startTutorialStep(firstIncomplete >= 0 ? firstIncomplete : 0);
+          }}
+          onOpenAttackGuide={() => setIsAttackGuideOpen(true)}
           onCreateRoom={handleCreateRoom}
           onOpenJoin={handleOpenJoin}
           onJoinRoomCode={handleJoinRoomCode}
@@ -1621,20 +1725,49 @@ function App() {
           {/* GAME ARENA (Full-area touch gesture target on mobile) */}
           <main
             ref={touchArenaRef}
-            className={`game-container ${isSoloMode ? 'solo-layout' : 'battle-layout'}`}
+            className={`game-container ${
+              gameMode === 'tutorial'
+                ? 'tutorial-layout'
+                : isSoloMode
+                  ? 'solo-layout'
+                  : 'battle-layout'
+            }`}
             onPointerDown={handleArenaPointerDown}
             onPointerMove={handleArenaPointerMove}
             onPointerUp={handleArenaPointerUp}
             onPointerCancel={handleArenaPointerCancel}
             onContextMenu={(e) => e.preventDefault()}
           >
+            {gameMode === 'tutorial' && (
+              <TutorialPanel
+                step={TUTORIAL_STEPS[tutorialStepIdx]}
+                stepIndex={tutorialStepIdx}
+                completedIds={completedTutorialIds}
+                isStepCleared={isTutorialCleared}
+                onSelectStep={(idx) => startTutorialStep(idx)}
+                onRetryStep={() => startTutorialStep(tutorialStepIdx)}
+                onNextStep={() => startTutorialStep(tutorialStepIdx + 1)}
+                onOpenGuideModal={() => setIsAttackGuideOpen(true)}
+                onFinishTutorial={() => {
+                  showToast('모든 튜토리얼 단계를 마스터했습니다!');
+                  handleReturnToMenu();
+                }}
+              />
+            )}
+
             <div className="player-side">
               <TetrisBoard
                 ref={playerFxRef}
                 engine={playerEngine}
-                title={playerName || 'PLAYER'}
-                subtitle={gameMode === 'sprint' ? '40L TARGET' : `LV.${playerEngine.level}`}
-                isBattle={!isSoloMode}
+                title={gameMode === 'tutorial' ? 'TRAINING BOARD' : playerName || 'PLAYER'}
+                subtitle={
+                  gameMode === 'tutorial'
+                    ? TUTORIAL_STEPS[tutorialStepIdx].badge
+                    : gameMode === 'sprint'
+                      ? '40L TARGET'
+                      : `LV.${playerEngine.level}`
+                }
+                isBattle={!isSoloMode || gameMode === 'tutorial'}
                 elapsedSec={elapsedSec}
                 sprintTarget={gameMode === 'sprint' ? SPRINT_TARGET_LINES : undefined}
                 countdown={countdown}
@@ -1671,13 +1804,14 @@ function App() {
             )}
           </main>
 
-          {/* MOBILE GESTURE HINT BAR */}
+          {/* MOBILE GESTURE HINT BAR (Updated with Left/Right bidirectional rotation) */}
           {!isGameOver && !isPaused && (
             <div className="mobile-gesture-hint" aria-hidden="true">
-              <span>탭: 회전</span>
-              <span>드래그: 이동/드롭</span>
-              <span>↓플릭: 하드드롭</span>
-              <span>↑스와이프: 홀드</span>
+              <span>좌탭 ↺</span>
+              <span>우탭 ↻</span>
+              <span>드래그 이동</span>
+              <span>↓플릭 드롭</span>
+              <span>↑홀드</span>
             </div>
           )}
 
@@ -1716,7 +1850,9 @@ function App() {
             setIsPaused(false);
             setTimeout(() => appRef.current?.focus(), 0);
           }}
-          onRestart={() => beginSession(gameMode)}
+          onRestart={() =>
+            gameMode === 'tutorial' ? startTutorialStep(tutorialStepIdx) : beginSession(gameMode)
+          }
           onOpenSettings={() => setIsSettingsOpen(true)}
           onQuitToMenu={handleReturnToMenu}
         />
@@ -1735,6 +1871,24 @@ function App() {
           rematchState={rematchState}
           onRestart={handleRestart}
           onReturnToMenu={handleReturnToMenu}
+        />
+      )}
+
+      {/* ATTACK GUIDE MODAL */}
+      {isAttackGuideOpen && (
+        <AttackGuideModal
+          onClose={() => setIsAttackGuideOpen(false)}
+          onStartTutorial={
+            gameMode !== 'tutorial'
+              ? () => {
+                  setIsAttackGuideOpen(false);
+                  const firstIncomplete = TUTORIAL_STEPS.findIndex(
+                    (s) => !completedTutorialIds.includes(s.id)
+                  );
+                  startTutorialStep(firstIncomplete >= 0 ? firstIncomplete : 0);
+                }
+              : undefined
+          }
         />
       )}
 

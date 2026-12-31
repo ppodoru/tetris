@@ -161,3 +161,30 @@ export const IconGamepad: React.FC<IconProps> = ({ size = 18, className }) => (
     <circle cx="17.5" cy="13" r="1" fill="currentColor" stroke="none" />
   </svg>
 );
+
+export const IconBook: React.FC<IconProps> = ({ size = 18, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+    <path d="M8 7h8" />
+    <path d="M8 11h6" />
+  </svg>
+);
+
+export const IconCheck: React.FC<IconProps> = ({ size = 16, className }) => (
+  <svg {...baseProps(size, className)}>
+    <polyline points="20 6 9 17 4 12" />
+  </svg>
+);
+
+export const IconChevronLeft: React.FC<IconProps> = ({ size = 16, className }) => (
+  <svg {...baseProps(size, className)}>
+    <polyline points="15 18 9 12 15 6" />
+  </svg>
+);
+
+export const IconChevronRight: React.FC<IconProps> = ({ size = 16, className }) => (
+  <svg {...baseProps(size, className)}>
+    <polyline points="9 18 15 12 9 6" />
+  </svg>
+);

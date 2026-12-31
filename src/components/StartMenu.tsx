@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { AI_DIFFICULTIES, type AIDifficulty } from '../constants';
-import type { LeaderboardStore } from '../leaderboard';
+import { computeBattleRankings, type LeaderboardStore } from '../leaderboard';
+import { TUTORIAL_STEPS } from '../tutorial';
 import { formatTime } from '../storage';
 import LeaderboardPanel from './LeaderboardPanel';
 import {
   IconBolt,
+  IconBook,
   IconBot,
   IconCopy,
   IconGamepad,
@@ -14,6 +16,7 @@ import {
   IconPlay,
   IconRefresh,
   IconSettings,
+  IconSwords,
   IconTrophy,
 } from './Icons';
 
@@ -35,9 +38,12 @@ interface StartMenuProps {
   copiedCode: boolean;
   copiedLink: boolean;
   leaderboardStore: LeaderboardStore;
+  completedTutorialCount: number;
   onStartAI: () => void;
   onStartSprint: () => void;
   onStartMarathon: () => void;
+  onStartTutorial: () => void;
+  onOpenAttackGuide: () => void;
   onCreateRoom: () => void;
   onOpenJoin: () => void;
   onJoinRoomCode: (code: string) => void;
@@ -67,9 +73,12 @@ const StartMenu: React.FC<StartMenuProps> = ({
   copiedCode,
   copiedLink,
   leaderboardStore,
+  completedTutorialCount,
   onStartAI,
   onStartSprint,
   onStartMarathon,
+  onStartTutorial,
+  onOpenAttackGuide,
   onCreateRoom,
   onOpenJoin,
   onJoinRoomCode,
@@ -81,7 +90,11 @@ const StartMenu: React.FC<StartMenuProps> = ({
   onOpenSettings,
 }) => {
   const [mobileTab, setMobileTab] = useState<'play' | 'rank'>('play');
-  const mySolo = leaderboardStore.solo[playerName.trim()];
+  const trimmedName = playerName.trim();
+  const mySolo = leaderboardStore.solo[trimmedName];
+  const myBattle = computeBattleRankings(leaderboardStore).find((e) => e.name === trimmedName);
+  const totalTutorials = TUTORIAL_STEPS.length;
+  const tutPct = Math.round((completedTutorialCount / totalTutorials) * 100);
 
   return (
     <div className="home-screen">
@@ -232,6 +245,69 @@ const StartMenu: React.FC<StartMenuProps> = ({
                   <button type="button" className="btn-accent green" onClick={onOpenJoin}>
                     방 참가하기
                   </button>
+                </div>
+              </div>
+
+              {/* MASTER TUTORIAL & ATTACK GUIDE CARD */}
+              <div className="mode-card tutorial-entry">
+                <div className="mode-card-head">
+                  <div className="mode-heading">
+                    <div className="mode-icon-box gold">
+                      <IconBook size={18} />
+                    </div>
+                    <div>
+                      <div className="tut-card-title-row">
+                        <h3>마스터 튜토리얼</h3>
+                        {completedTutorialCount < totalTutorials && (
+                          <span className="new-pill">추천</span>
+                        )}
+                      </div>
+                      <p>기본 조작 · 가비지 상쇄 · T-Spin · B2B 실습 ({completedTutorialCount}/{totalTutorials})</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="mini-progress-track">
+                  <div className="mini-progress-fill gold" style={{ width: `${tutPct}%` }} />
+                </div>
+                <div className="online-btn-row">
+                  <button type="button" className="btn-accent gold" onClick={onStartTutorial}>
+                    <IconPlay size={14} />
+                    <span>{completedTutorialCount > 0 ? '이어서 실습' : '튜토리얼 시작'}</span>
+                  </button>
+                  <button type="button" className="btn-ghost" onClick={onOpenAttackGuide}>
+                    <IconSwords size={14} />
+                    <span>1v1 공격표</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* MY SUMMARY BAR (Fills bottom space cleanly on mobile & shows quick career stats) */}
+              <div className="my-career-strip">
+                <div className="career-stat">
+                  <span>ELO</span>
+                  <strong>{myBattle ? myBattle.rating : 1000}</strong>
+                </div>
+                <div className="career-stat">
+                  <span>40L BEST</span>
+                  <strong>
+                    {mySolo?.bestSprintSec != null ? formatTime(mySolo.bestSprintSec) : '--:--'}
+                  </strong>
+                </div>
+                <div className="career-stat">
+                  <span>MARATHON</span>
+                  <strong>
+                    {mySolo && mySolo.bestMarathonScore > 0
+                      ? mySolo.bestMarathonScore.toLocaleString()
+                      : '0'}
+                  </strong>
+                </div>
+                <div className="career-stat">
+                  <span>AI MAX</span>
+                  <strong>
+                    {mySolo?.aiBestDifficulty
+                      ? AI_DIFFICULTIES[mySolo.aiBestDifficulty].label.toUpperCase()
+                      : '-'}
+                  </strong>
                 </div>
               </div>
             </div>

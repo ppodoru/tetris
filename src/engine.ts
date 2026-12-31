@@ -177,6 +177,45 @@ export class TetrisEngine {
     this.spawnPiece();
   }
 
+  // Load a deterministic board & piece queue for interactive tutorial lessons
+  loadScenario(options: {
+    grid: (string | null)[][];
+    queue: PieceType[];
+    holdPiece?: PieceType | null;
+    garbageQueue?: number[];
+  }) {
+    this.clearLockDelay();
+    this.grid = options.grid.map((row) => [...row]);
+    this.currentPiece = null;
+    this.holdPiece = options.holdPiece ?? null;
+    this.canHold = true;
+    this.score = 0;
+    this.level = 1;
+    this.linesCleared = 0;
+    this.piecesPlaced = 0;
+    this.attackSent = 0;
+    this.combo = -1;
+    this.maxCombo = 0;
+    this.b2b = false;
+    this.b2bCount = 0;
+    this.tSpins = 0;
+    this.tetrises = 0;
+    this.perfectClears = 0;
+    this.isGameOver = false;
+    this.isVictory = false;
+    this.garbageQueue = [...(options.garbageQueue ?? [])];
+    this.lastMoveWasRotate = false;
+    this.lastKickIndex = 0;
+    this.paused = false;
+
+    this.refillBag();
+    this.nextQueue = [...options.queue];
+    while (this.nextQueue.length < 6) {
+      this.nextQueue.push(...this.pullFromBag(1));
+    }
+    this.spawnPiece();
+  }
+
   setPaused(paused: boolean) {
     if (this.paused === paused) return;
     this.paused = paused;
