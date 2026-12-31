@@ -4,6 +4,7 @@ import { computeBattleRankings, type LeaderboardStore } from '../leaderboard';
 import { TUTORIAL_STEPS } from '../tutorial';
 import { formatTime, type ActiveRoomSession } from '../storage';
 import LeaderboardPanel from './LeaderboardPanel';
+import AttractDemo from './AttractDemo';
 import {
   IconBolt,
   IconBook,
@@ -41,6 +42,7 @@ interface StartMenuProps {
   leaderboardStore: LeaderboardStore;
   completedTutorialCount: number;
   savedRoomSession: ActiveRoomSession | null;
+  animatedBg: boolean;
   onRejoinSavedRoom: () => void;
   onDismissSavedRoom: () => void;
   onStartAI: () => void;
@@ -59,6 +61,42 @@ interface StartMenuProps {
   onBackFromLobby: () => void;
   onOpenSettings: () => void;
 }
+
+// Custom stylized 3D neon tetromino emblem SVG for the game title
+const BrandEmblem: React.FC = () => (
+  <svg
+    className="brand-emblem-svg"
+    viewBox="0 0 44 44"
+    width="40"
+    height="40"
+    aria-hidden="true"
+  >
+    <defs>
+      <linearGradient id="blkCyan" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#5efcff" />
+        <stop offset="100%" stopColor="#00a8e8" />
+      </linearGradient>
+      <linearGradient id="blkPurple" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#e28aff" />
+        <stop offset="100%" stopColor="#9929ea" />
+      </linearGradient>
+      <linearGradient id="blkPink" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#ff7597" />
+        <stop offset="100%" stopColor="#ff1e56" />
+      </linearGradient>
+      <linearGradient id="blkGold" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#fff07c" />
+        <stop offset="100%" stopColor="#ff9f00" />
+      </linearGradient>
+    </defs>
+    {/* Stylized T + accent tetromino cluster */}
+    <rect x="16" y="4" width="12" height="12" rx="2.5" fill="url(#blkCyan)" />
+    <rect x="4" y="18" width="12" height="12" rx="2.5" fill="url(#blkPurple)" />
+    <rect x="16" y="18" width="12" height="12" rx="2.5" fill="url(#blkPink)" />
+    <rect x="28" y="18" width="12" height="12" rx="2.5" fill="url(#blkPurple)" />
+    <rect x="16" y="32" width="12" height="8" rx="2" fill="url(#blkGold)" opacity="0.92" />
+  </svg>
+);
 
 const StartMenu: React.FC<StartMenuProps> = ({
   playerName,
@@ -80,6 +118,7 @@ const StartMenu: React.FC<StartMenuProps> = ({
   leaderboardStore,
   completedTutorialCount,
   savedRoomSession,
+  animatedBg,
   onRejoinSavedRoom,
   onDismissSavedRoom,
   onStartAI,
@@ -103,33 +142,46 @@ const StartMenu: React.FC<StartMenuProps> = ({
   const trimmedName = playerName.trim();
   const mySolo = leaderboardStore.solo[trimmedName];
   const myBattle = computeBattleRankings(leaderboardStore).find((e) => e.name === trimmedName);
+  const myElo = myBattle ? myBattle.rating : 1000;
+  const avatarInitial = (trimmedName || 'P').slice(0, 1).toUpperCase();
   const totalTutorials = TUTORIAL_STEPS.length;
   const tutPct = Math.round((completedTutorialCount / totalTutorials) * 100);
 
   return (
     <div className="home-screen">
-      {/* FULL-SCREEN LAUNCHER TOP BAR */}
+      {/* LIVE HOLOGRAPHIC AI DEMO RUNNING BEHIND HOME SCREEN */}
+      <AttractDemo enabled={animatedBg} />
+
+      {/* ARCADE LAUNCHER TOP BAR */}
       <div className="home-topbar">
-        <div className="home-brand">
-          <h1 className="home-title">
-            NEON <span>TETRIS</span>
-          </h1>
-          <span className="home-tagline">SRS+ · 7-BAG · BATTLE ARCADE</span>
+        <div className="home-brand-wrap">
+          <BrandEmblem />
+          <div className="home-brand">
+            <h1 className="home-title">
+              NEON <span>TETRIS</span>
+            </h1>
+            <span className="home-tagline">SRS+ · 7-BAG · LIVE BATTLE EDITION</span>
+          </div>
         </div>
 
         <div className="home-profile-controls">
-          <div className="profile-input-wrap">
-            <label htmlFor="player-name-input">PLAYER</label>
-            <input
-              id="player-name-input"
-              type="text"
-              placeholder="닉네임"
-              value={playerName}
-              onChange={(e) => onPlayerNameChange(e.target.value)}
-              maxLength={12}
-              className="name-input"
-            />
+          <div className="player-card-pill">
+            <div className="player-avatar">{avatarInitial}</div>
+            <div className="player-card-fields">
+              <input
+                id="player-name-input"
+                type="text"
+                placeholder="닉네임"
+                value={playerName}
+                onChange={(e) => onPlayerNameChange(e.target.value)}
+                maxLength={12}
+                className="name-input"
+                aria-label="플레이어 닉네임"
+              />
+              <span className="player-elo-sub">{myElo} ELO</span>
+            </div>
           </div>
+
           <button
             type="button"
             className="btn-icon-pill"
@@ -137,21 +189,19 @@ const StartMenu: React.FC<StartMenuProps> = ({
             title="설정"
             aria-label="설정"
           >
-            <IconSettings size={16} />
+            <IconSettings size={17} />
             <span className="btn-text-desktop">설정</span>
           </button>
         </div>
       </div>
 
-      {/* REJOIN PREVIOUS ROOM BANNER (if host/guest reloaded or app was killed in background) */}
+      {/* REJOIN PREVIOUS ROOM BANNER */}
       {lobbyView === 'none' && savedRoomSession && (
         <div className="rejoin-room-banner">
           <div className="rejoin-info">
             <IconRefresh size={16} className="rejoin-icon" />
             <div>
-              <strong>
-                이전 방 ({savedRoomSession.roomCode})에 다시 접속할 수 있어요
-              </strong>
+              <strong>이전 방 ({savedRoomSession.roomCode})에 다시 접속할 수 있어요</strong>
               <small>
                 {savedRoomSession.role === 'host'
                   ? '같은 방 코드로 호스트 방을 다시 열어 상대방과 연결합니다'
@@ -175,7 +225,7 @@ const StartMenu: React.FC<StartMenuProps> = ({
         </div>
       )}
 
-      {/* MOBILE SEGMENTED NAVIGATION (Fixed position, zero layout shift) */}
+      {/* MOBILE SEGMENTED NAVIGATION */}
       {lobbyView === 'none' && (
         <div className="mobile-menu-tabs" role="tablist">
           <button
@@ -205,22 +255,21 @@ const StartMenu: React.FC<StartMenuProps> = ({
       <div className="home-body">
         {lobbyView === 'none' && (
           <div className={`menu-layout mobile-tab-${mobileTab}`}>
-            {/* LEFT COLUMN: GAME MODES */}
+            {/* LEFT COLUMN: ARCADE MODE BANNERS */}
             <div className="menu-primary-col">
-              {/* VS AI SECTION */}
-              <div className="mode-card featured">
-                <div className="mode-card-head">
-                  <div className="mode-heading">
-                    <div className="mode-icon-box cyan">
-                      <IconBot size={20} />
-                    </div>
-                    <div>
-                      <h3>VS AI 배틀</h3>
-                      <p>{AI_DIFFICULTIES[aiDifficulty].description}</p>
-                    </div>
+              {/* 1. HERO BANNER: VS AI BATTLE */}
+              <div className="arcade-banner hero-ai">
+                <div className="banner-watermark" aria-hidden="true">
+                  <IconBot size={112} />
+                </div>
+                <div className="banner-top">
+                  <div className="banner-label-group">
+                    <span className="banner-kicker cyan">SINGLE BATTLE</span>
+                    <h3>VS AI 아레나</h3>
+                    <p>{AI_DIFFICULTIES[aiDifficulty].description}</p>
                   </div>
-                  <button type="button" className="btn-primary lg" onClick={onStartAI}>
-                    <IconPlay size={15} />
+                  <button type="button" className="btn-hero-play" onClick={onStartAI}>
+                    <IconPlay size={18} />
                     <span>PLAY</span>
                   </button>
                 </div>
@@ -238,47 +287,21 @@ const StartMenu: React.FC<StartMenuProps> = ({
                 </div>
               </div>
 
-              {/* SOLO MODES */}
-              <div className="mode-grid-2">
-                <button type="button" className="mode-tile sprint" onClick={onStartSprint}>
-                  <div className="tile-head">
-                    <span className="tile-tag">SOLO</span>
-                    <IconBolt size={16} className="tile-icon cyan" />
-                  </div>
-                  <strong>40L 스프린트</strong>
-                  <small>
-                    {mySolo?.bestSprintSec != null
-                      ? `내 최고 ${formatTime(mySolo.bestSprintSec)}`
-                      : '40라인 최단 시간 도전'}
-                  </small>
-                </button>
-
-                <button type="button" className="mode-tile marathon" onClick={onStartMarathon}>
-                  <div className="tile-head">
-                    <span className="tile-tag">SOLO</span>
-                    <IconInfinity size={16} className="tile-icon purple" />
-                  </div>
-                  <strong>마라톤</strong>
-                  <small>
-                    {mySolo && mySolo.bestMarathonScore > 0
-                      ? `내 최고 ${mySolo.bestMarathonScore.toLocaleString()}점`
-                      : '레벨 가속 무한 스코어 어택'}
-                  </small>
-                </button>
-              </div>
-
-              {/* ONLINE 1v1 */}
-              <div className="mode-card online">
-                <div className="online-head">
-                  <div className="mode-heading">
-                    <div className="mode-icon-box green">
-                      <IconGlobe size={18} />
+              {/* 2. ONLINE 1v1 BANNER */}
+              <div className="arcade-banner online-pvp">
+                <div className="banner-watermark" aria-hidden="true">
+                  <IconGlobe size={96} />
+                </div>
+                <div className="banner-top compact">
+                  <div className="banner-label-group">
+                    <div className="banner-kicker-row">
+                      <span className="banner-kicker green">MULTIPLAYER</span>
+                      <span className="live-dot-pill">
+                        {networkBackend === 'p2p' ? 'P2P · 자동 리더보드 병합' : 'LOCAL SERVER'}
+                      </span>
                     </div>
                     <h3>온라인 1v1 대전</h3>
                   </div>
-                  <span className="network-pill">
-                    {networkBackend === 'p2p' ? 'P2P · 자동 병합' : 'Local Server'}
-                  </span>
                 </div>
                 <div className="online-btn-row">
                   <button type="button" className="btn-accent blue" onClick={onCreateRoom}>
@@ -290,66 +313,96 @@ const StartMenu: React.FC<StartMenuProps> = ({
                 </div>
               </div>
 
-              {/* MASTER TUTORIAL & ATTACK GUIDE CARD */}
-              <div className="mode-card tutorial-entry">
-                <div className="mode-card-head">
-                  <div className="mode-heading">
-                    <div className="mode-icon-box gold">
-                      <IconBook size={18} />
-                    </div>
-                    <div>
-                      <div className="tut-card-title-row">
-                        <h3>마스터 튜토리얼</h3>
+              {/* 3. SOLO ARCADE DUAL BANNERS */}
+              <div className="mode-grid-2">
+                <button type="button" className="arcade-tile sprint" onClick={onStartSprint}>
+                  <div className="tile-watermark" aria-hidden="true">
+                    <IconBolt size={72} />
+                  </div>
+                  <span className="banner-kicker cyan">TIME ATTACK</span>
+                  <strong>40L 스프린트</strong>
+                  <div className="tile-record">
+                    {mySolo?.bestSprintSec != null ? (
+                      <>
+                        <span>BEST</span>
+                        <em>{formatTime(mySolo.bestSprintSec)}</em>
+                      </>
+                    ) : (
+                      <span>40줄 최단 시간 도전</span>
+                    )}
+                  </div>
+                </button>
+
+                <button type="button" className="arcade-tile marathon" onClick={onStartMarathon}>
+                  <div className="tile-watermark" aria-hidden="true">
+                    <IconInfinity size={72} />
+                  </div>
+                  <span className="banner-kicker purple">ENDLESS</span>
+                  <strong>마라톤</strong>
+                  <div className="tile-record">
+                    {mySolo && mySolo.bestMarathonScore > 0 ? (
+                      <>
+                        <span>BEST</span>
+                        <em>{mySolo.bestMarathonScore.toLocaleString()}</em>
+                      </>
+                    ) : (
+                      <span>무한 스코어 어택</span>
+                    )}
+                  </div>
+                </button>
+              </div>
+
+              {/* 4. SLEEK BOTTOM DOCK: TUTORIAL + ATTACK GUIDE + CAREER STATS */}
+              <div className="home-bottom-dock">
+                <div className="dock-actions">
+                  <button type="button" className="dock-btn tutorial" onClick={onStartTutorial}>
+                    <IconBook size={16} />
+                    <div className="dock-btn-copy">
+                      <strong>
+                        마스터 튜토리얼
                         {completedTutorialCount < totalTutorials && (
                           <span className="new-pill">추천</span>
                         )}
-                      </div>
-                      <p>기본 조작 · 가비지 상쇄 · T-Spin · B2B 실습 ({completedTutorialCount}/{totalTutorials})</p>
+                      </strong>
+                      <small>
+                        T-Spin · 상쇄 실습 ({completedTutorialCount}/{totalTutorials} · {tutPct}%)
+                      </small>
                     </div>
-                  </div>
-                </div>
-                <div className="mini-progress-track">
-                  <div className="mini-progress-fill gold" style={{ width: `${tutPct}%` }} />
-                </div>
-                <div className="online-btn-row">
-                  <button type="button" className="btn-accent gold" onClick={onStartTutorial}>
-                    <IconPlay size={14} />
-                    <span>{completedTutorialCount > 0 ? '이어서 실습' : '튜토리얼 시작'}</span>
                   </button>
-                  <button type="button" className="btn-ghost" onClick={onOpenAttackGuide}>
-                    <IconSwords size={14} />
-                    <span>1v1 공격표</span>
-                  </button>
-                </div>
-              </div>
 
-              {/* MY SUMMARY BAR (Fills bottom space cleanly on mobile & shows quick career stats) */}
-              <div className="my-career-strip">
-                <div className="career-stat">
-                  <span>ELO</span>
-                  <strong>{myBattle ? myBattle.rating : 1000}</strong>
+                  <button type="button" className="dock-btn guide" onClick={onOpenAttackGuide}>
+                    <IconSwords size={16} />
+                    <span>공격표</span>
+                  </button>
                 </div>
-                <div className="career-stat">
-                  <span>40L BEST</span>
-                  <strong>
-                    {mySolo?.bestSprintSec != null ? formatTime(mySolo.bestSprintSec) : '--:--'}
-                  </strong>
-                </div>
-                <div className="career-stat">
-                  <span>MARATHON</span>
-                  <strong>
-                    {mySolo && mySolo.bestMarathonScore > 0
-                      ? mySolo.bestMarathonScore.toLocaleString()
-                      : '0'}
-                  </strong>
-                </div>
-                <div className="career-stat">
-                  <span>AI MAX</span>
-                  <strong>
-                    {mySolo?.aiBestDifficulty
-                      ? AI_DIFFICULTIES[mySolo.aiBestDifficulty].label.toUpperCase()
-                      : '-'}
-                  </strong>
+
+                <div className="my-career-strip">
+                  <div className="career-stat">
+                    <span>ELO</span>
+                    <strong>{myElo}</strong>
+                  </div>
+                  <div className="career-stat">
+                    <span>40L BEST</span>
+                    <strong>
+                      {mySolo?.bestSprintSec != null ? formatTime(mySolo.bestSprintSec) : '--:--'}
+                    </strong>
+                  </div>
+                  <div className="career-stat">
+                    <span>MARATHON</span>
+                    <strong>
+                      {mySolo && mySolo.bestMarathonScore > 0
+                        ? mySolo.bestMarathonScore.toLocaleString()
+                        : '0'}
+                    </strong>
+                  </div>
+                  <div className="career-stat">
+                    <span>AI MAX</span>
+                    <strong>
+                      {mySolo?.aiBestDifficulty
+                        ? AI_DIFFICULTIES[mySolo.aiBestDifficulty].label.toUpperCase()
+                        : '-'}
+                    </strong>
+                  </div>
                 </div>
               </div>
             </div>
@@ -358,7 +411,7 @@ const StartMenu: React.FC<StartMenuProps> = ({
             <div className="menu-side-col">
               <LeaderboardPanel
                 store={leaderboardStore}
-                playerName={playerName.trim()}
+                playerName={trimmedName}
               />
             </div>
           </div>

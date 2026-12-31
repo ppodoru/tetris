@@ -1791,6 +1791,7 @@ function App() {
           leaderboardStore={leaderboardStore}
           completedTutorialCount={completedTutorialIds.length}
           savedRoomSession={savedRoomSession}
+          animatedBg={visualSettings.animatedBg}
           onRejoinSavedRoom={handleRejoinSavedRoom}
           onDismissSavedRoom={handleDismissSavedRoom}
           onStartAI={() => beginSession('ai')}
