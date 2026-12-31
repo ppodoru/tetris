@@ -161,7 +161,6 @@ function drawStyledBlock(
   ctx.save();
   ctx.globalAlpha = alpha;
 
-  // Base fill with subtle vertical gradient
   const grad = ctx.createLinearGradient(px, py, px, py + BLOCK_SIZE);
   if (isGarbage) {
     grad.addColorStop(0, '#7a8296');
@@ -173,24 +172,23 @@ function drawStyledBlock(
   ctx.fillStyle = grad;
   ctx.fillRect(px + pad, py + pad, sz, sz);
 
-  // Subtle dark tint for depth (or lock delay progress)
   if (darken > 0) {
     ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.65, darken)})`;
     ctx.fillRect(px + pad, py + pad, sz, sz);
   }
 
-  // Top / Left glossy bevel
-  ctx.fillStyle = isGarbage ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.38)';
+  // Glossy top/left bevel
+  ctx.fillStyle = isGarbage ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.4)';
   ctx.fillRect(px + pad, py + pad, sz, 3);
   ctx.fillRect(px + pad, py + pad, 3, sz);
 
-  // Bottom / Right shadow bevel
-  ctx.fillStyle = 'rgba(0,0,0,0.38)';
+  // Crisp bottom/right shadow bevel
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
   ctx.fillRect(px + pad, py + BLOCK_SIZE - pad - 3, sz, 3);
   ctx.fillRect(px + BLOCK_SIZE - pad - 3, py + pad, 3, sz);
 
-  // Inner subtle core shine
-  ctx.fillStyle = isGarbage ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.14)';
+  // Inner crystalline highlight
+  ctx.fillStyle = isGarbage ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.16)';
   ctx.fillRect(px + 6, py + 6, BLOCK_SIZE - 12, BLOCK_SIZE - 12);
 
   ctx.restore();
@@ -205,20 +203,27 @@ const MiniOpponentCanvas: React.FC<{ engine: TetrisEngine; title: string }> = ({
   useEffect(() => {
     let rafId: number;
     const cell = 6;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const canvas = miniRef.current;
+    if (canvas) {
+      canvas.width = COLS * cell * dpr;
+      canvas.height = ROWS * cell * dpr;
+    }
 
     const drawMini = () => {
-      const canvas = miniRef.current;
-      if (canvas) {
-        const ctx = canvas.getContext('2d');
+      const c = miniRef.current;
+      if (c) {
+        const ctx = c.getContext('2d');
         if (ctx) {
-          ctx.fillStyle = '#080b16';
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.fillStyle = '#070a16';
+          ctx.fillRect(0, 0, COLS * cell, ROWS * cell);
 
           for (let y = 0; y < ROWS; y++) {
             for (let x = 0; x < COLS; x++) {
-              const c = engine.grid[y][x];
-              if (c) {
-                ctx.fillStyle = c === 'G' ? '#6c748a' : COLORS[c as PieceType] || '#888';
+              const v = engine.grid[y][x];
+              if (v) {
+                ctx.fillStyle = v === 'G' ? '#6c748a' : COLORS[v as PieceType] || '#888';
                 ctx.fillRect(x * cell, y * cell, cell - 0.5, cell - 0.5);
               }
             }
@@ -241,7 +246,7 @@ const MiniOpponentCanvas: React.FC<{ engine: TetrisEngine; title: string }> = ({
 
           if (engine.isGameOver) {
             ctx.fillStyle = 'rgba(255, 51, 85, 0.35)';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillRect(0, 0, COLS * cell, ROWS * cell);
           }
         }
       }
@@ -257,13 +262,8 @@ const MiniOpponentCanvas: React.FC<{ engine: TetrisEngine; title: string }> = ({
       <div className="panel-label mobile-opp-title" title={title}>
         {title}
       </div>
-      <canvas
-        ref={miniRef}
-        width={COLS * 6}
-        height={ROWS * 6}
-        className="mobile-opp-canvas"
-      />
-      <div className="mobile-opp-lines">L: {engine.linesCleared}</div>
+      <canvas ref={miniRef} className="mobile-opp-canvas" />
+      <div className="mobile-opp-lines">{engine.linesCleared}L</div>
     </div>
   );
 };
@@ -313,7 +313,6 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
       triggerHardDrop(evt: HardDropEvent) {
         const now = performance.now();
         const color = COLORS[evt.piece.type];
-        // Find top-most block per column in piece for clean vertical trails
         const colTops = new Map<number, number>();
         evt.piece.shape.forEach((row, rIdx) => {
           row.forEach((cell, cIdx) => {
@@ -337,7 +336,6 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
           });
         });
 
-        // Subtle downward thump proportional to drop distance
         const dist = evt.toY - evt.fromY;
         if (dist >= 2) {
           bounceRef.current = Math.min(7, 2.5 + dist * 0.25);
@@ -361,7 +359,6 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
               ? '#00e5ff'
               : '#ffffff';
 
-        // Spawn row flashes & shatter particles
         evt.clearedRows.forEach((rowIdx) => {
           rowFlashesRef.current.push({
             y: rowIdx,
@@ -388,12 +385,10 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
           }
         });
 
-        // Screen punch on heavy clears
         if (evt.lines >= 4 || evt.isTSpin || evt.isPerfectClear) {
           shakeRef.current = Math.max(shakeRef.current, evt.isPerfectClear ? 9 : 5);
         }
 
-        // Build callout text
         let mainLabel = '';
         if (evt.isPerfectClear) {
           mainLabel = 'PERFECT CLEAR!';
@@ -439,7 +434,18 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
       },
     }));
 
+    // HiDPI crisp canvas rendering (sharp on QHD / 4K / Retina mobile)
     useEffect(() => {
+      const logicalW = COLS * BLOCK_SIZE;
+      const logicalH = ROWS * BLOCK_SIZE;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      const canvas = canvasRef.current;
+      if (canvas) {
+        canvas.width = Math.round(logicalW * dpr);
+        canvas.height = Math.round(logicalH * dpr);
+      }
+
       let animationFrameId: number;
       let lastTime = performance.now();
 
@@ -447,11 +453,12 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
         const dt = Math.min(50, now - lastTime);
         lastTime = now;
 
-        const canvas = canvasRef.current;
-        if (canvas) {
-          const ctx = canvas.getContext('2d');
+        const c = canvasRef.current;
+        if (c) {
+          const ctx = c.getContext('2d');
           if (ctx) {
-            // Update bounce & shake transform on wrapper
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
             if (bounceRef.current > 0.05) {
               bounceRef.current *= Math.pow(0.84, dt / 16);
             } else {
@@ -473,8 +480,8 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
             }
 
             // 1. Background
-            ctx.fillStyle = '#090c18';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#080c1a';
+            ctx.fillRect(0, 0, logicalW, logicalH);
 
             // Subtle top danger zone tint
             const danger = engine.isDangerState();
@@ -484,22 +491,22 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
               dangerGrad.addColorStop(0, `rgba(255, 51, 85, ${pulse + 0.08})`);
               dangerGrad.addColorStop(1, 'rgba(255, 51, 85, 0)');
               ctx.fillStyle = dangerGrad;
-              ctx.fillRect(0, 0, canvas.width, BLOCK_SIZE * 5);
+              ctx.fillRect(0, 0, logicalW, BLOCK_SIZE * 5);
             }
 
             // 2. Crisp 10x20 grid lines
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.055)';
+            ctx.strokeStyle = 'rgba(160, 195, 255, 0.065)';
             ctx.lineWidth = 1;
             ctx.beginPath();
             for (let x = 1; x < COLS; x++) {
               const gx = x * BLOCK_SIZE + 0.5;
               ctx.moveTo(gx, 0);
-              ctx.lineTo(gx, canvas.height);
+              ctx.lineTo(gx, logicalH);
             }
             for (let y = 1; y < ROWS; y++) {
               const gy = y * BLOCK_SIZE + 0.5;
               ctx.moveTo(0, gy);
-              ctx.lineTo(canvas.width, gy);
+              ctx.lineTo(logicalW, gy);
             }
             ctx.stroke();
 
@@ -534,15 +541,20 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
               }
             }
 
-            // 5. Lock flashes on recently locked cells
+            // 5. Lock flashes
             lockFlashesRef.current = lockFlashesRef.current.filter((f) => now - f.createdAt < 150);
             for (const flash of lockFlashesRef.current) {
               const progress = (now - flash.createdAt) / 150;
               ctx.save();
               ctx.fillStyle = `rgba(255, 255, 255, ${(1 - progress) * 0.55})`;
-              for (const c of flash.cells) {
-                if (c.y >= 0) {
-                  ctx.fillRect(c.x * BLOCK_SIZE + 1, c.y * BLOCK_SIZE + 1, BLOCK_SIZE - 2, BLOCK_SIZE - 2);
+              for (const cell of flash.cells) {
+                if (cell.y >= 0) {
+                  ctx.fillRect(
+                    cell.x * BLOCK_SIZE + 1,
+                    cell.y * BLOCK_SIZE + 1,
+                    BLOCK_SIZE - 2,
+                    BLOCK_SIZE - 2
+                  );
                 }
               }
               ctx.restore();
@@ -564,7 +576,7 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
                       ctx.fillStyle = color;
                       ctx.globalAlpha = 0.14;
                       ctx.fillRect(px + 2, py + 2, BLOCK_SIZE - 4, BLOCK_SIZE - 4);
-                      ctx.globalAlpha = 0.65;
+                      ctx.globalAlpha = 0.68;
                       ctx.strokeStyle = color;
                       ctx.lineWidth = 1.8;
                       ctx.strokeRect(px + 2.5, py + 2.5, BLOCK_SIZE - 5, BLOCK_SIZE - 5);
@@ -575,7 +587,7 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
               }
             }
 
-            // 7. Current active piece (with Lock Delay visual pulse/darkening)
+            // 7. Current active piece
             if (engine.currentPiece && !engine.isGameOver) {
               const lockProgress = engine.getLockProgress();
               const color = COLORS[engine.currentPiece.type];
@@ -584,7 +596,7 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
 
               ctx.save();
               ctx.shadowColor = glow;
-              ctx.shadowBlur = lockProgress > 0 ? 4 : 12;
+              ctx.shadowBlur = lockProgress > 0 ? 4 : 13;
               engine.currentPiece.shape.forEach((row, rIdx) => {
                 row.forEach((cell, cIdx) => {
                   if (cell) {
@@ -602,12 +614,11 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
               });
               ctx.restore();
 
-              // Lock delay bar at bottom edge of canvas when piece is locking
               if (lockProgress > 0) {
                 ctx.fillStyle = 'rgba(255,255,255,0.12)';
-                ctx.fillRect(0, canvas.height - 4, canvas.width, 4);
+                ctx.fillRect(0, logicalH - 4, logicalW, 4);
                 ctx.fillStyle = color;
-                ctx.fillRect(0, canvas.height - 4, canvas.width * (1 - lockProgress), 4);
+                ctx.fillRect(0, logicalH - 4, logicalW * (1 - lockProgress), 4);
               }
             }
 
@@ -620,7 +631,7 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
               ctx.fillStyle = rf.color;
               const h = BLOCK_SIZE * (1 - p * 0.5);
               const offset = (BLOCK_SIZE - h) / 2;
-              ctx.fillRect(0, rf.y * BLOCK_SIZE + offset, canvas.width, h);
+              ctx.fillRect(0, rf.y * BLOCK_SIZE + offset, logicalW, h);
               ctx.restore();
             }
 
@@ -631,7 +642,7 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
               if (pt.life <= 0) continue;
               pt.x += pt.vx * (dt / 16);
               pt.y += pt.vy * (dt / 16);
-              pt.vy += 0.24 * (dt / 16); // gravity
+              pt.vy += 0.24 * (dt / 16);
               ctx.save();
               ctx.globalAlpha = Math.max(0, pt.life);
               ctx.fillStyle = pt.color;
@@ -641,10 +652,10 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
             }
             particlesRef.current = nextParticles;
 
-            // 10. Game over desaturation curtain
+            // 10. Game over veil
             if (engine.isGameOver) {
               ctx.fillStyle = 'rgba(8, 10, 18, 0.58)';
-              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              ctx.fillRect(0, 0, logicalW, logicalH);
             }
           }
         }
@@ -661,6 +672,11 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
     const apm = elapsedSec > 1 ? ((engine.attackSent / elapsedSec) * 60).toFixed(1) : '0.0';
     const isDanger = engine.isDangerState() && !engine.isGameOver;
 
+    // Progress bar: Sprint lines or Marathon/Battle level EXP
+    const progressPct = sprintTarget
+      ? Math.min(100, (engine.linesCleared / sprintTarget) * 100)
+      : ((engine.linesCleared % 10) / 10) * 100;
+
     return (
       <div className={`board-wrapper ${isCompact ? 'compact' : ''}`}>
         <div className="board-header-bar">
@@ -669,7 +685,7 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
         </div>
 
         <div className="board-container">
-          {/* LEFT COLUMN: HOLD + STATS */}
+          {/* LEFT COLUMN: HOLD + MOBILE OPPONENT + STATS (DESKTOP) */}
           <div className="board-info left">
             <div className="panel-box hold-box">
               <div className="panel-label">HOLD</div>
@@ -683,18 +699,24 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
               />
             )}
 
-            <div className="panel-box stats-box">
+            <div className="panel-box stats-box desktop-stats">
               <div className="stat-item">
                 <span className="stat-label">SCORE</span>
                 <span className="stat-value accent">{engine.score.toLocaleString()}</span>
               </div>
               <div className="stat-item">
-                <span className="stat-label">{sprintTarget ? 'LINES' : 'LEVEL'}</span>
+                <span className="stat-label">{sprintTarget ? 'GOAL' : 'LEVEL'}</span>
                 <span className="stat-value">
                   {sprintTarget
                     ? `${Math.min(engine.linesCleared, sprintTarget)} / ${sprintTarget}`
                     : engine.level}
                 </span>
+              </div>
+              <div className="mini-progress-track">
+                <div
+                  className={`mini-progress-fill ${sprintTarget ? 'sprint' : ''}`}
+                  style={{ width: `${progressPct}%` }}
+                />
               </div>
               {!sprintTarget && (
                 <div className="stat-item">
@@ -736,24 +758,21 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
             )}
 
             <div className="canvas-inner">
-              <canvas
-                ref={canvasRef}
-                width={COLS * BLOCK_SIZE}
-                height={ROWS * BLOCK_SIZE}
-                className="game-canvas"
-              />
+              <canvas ref={canvasRef} className="game-canvas" />
 
-              {/* Callouts overlay */}
               <div className="callout-layer" aria-hidden="true">
                 {callouts.map((c) => (
-                  <div key={c.id} className="callout-item" style={{ '--callout-accent': c.accent } as React.CSSProperties}>
+                  <div
+                    key={c.id}
+                    className="callout-item"
+                    style={{ '--callout-accent': c.accent } as React.CSSProperties}
+                  >
                     <div className="callout-title">{c.title}</div>
                     {c.sub && <div className="callout-sub">{c.sub}</div>}
                   </div>
                 ))}
               </div>
 
-              {/* Countdown overlay */}
               {countdown !== null && countdown !== undefined && (
                 <div className="countdown-overlay">
                   <span key={countdown} className={`countdown-number ${countdown === 0 ? 'go' : ''}`}>
@@ -764,7 +783,7 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
             </div>
           </div>
 
-          {/* RIGHT COLUMN: NEXT QUEUE */}
+          {/* RIGHT COLUMN: NEXT QUEUE + MOBILE BALANCED STATS */}
           <div className="board-info right">
             <div className="panel-box next-box">
               <div className="panel-label">NEXT</div>
@@ -772,6 +791,25 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
                 {engine.nextQueue.slice(0, 5).map((type, i) => (
                   <PiecePreview key={i} type={type} size={i === 0 ? 15 : 13} />
                 ))}
+              </div>
+            </div>
+
+            <div className="panel-box stats-box mobile-right-stats">
+              <div className="stat-item">
+                <span className="stat-label">SCORE</span>
+                <span className="stat-value accent">{engine.score.toLocaleString()}</span>
+              </div>
+              <div className="stat-item">
+                <span className="stat-label">{sprintTarget ? 'GOAL' : 'LINES'}</span>
+                <span className="stat-value">
+                  {sprintTarget
+                    ? `${Math.min(engine.linesCleared, sprintTarget)}/${sprintTarget}`
+                    : engine.linesCleared}
+                </span>
+              </div>
+              <div className="stat-item">
+                <span className="stat-label">PPS</span>
+                <span className="stat-value mono">{pps}</span>
               </div>
             </div>
           </div>

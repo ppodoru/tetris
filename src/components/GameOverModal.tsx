@@ -2,6 +2,7 @@ import React from 'react';
 import type { TetrisEngine } from '../engine';
 import type { GameMode } from '../constants';
 import { formatTime } from '../storage';
+import { IconTrophy } from './Icons';
 
 interface GameOverModalProps {
   gameMode: GameMode;
@@ -80,7 +81,12 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
   return (
     <div className="modal-backdrop">
       <div className="glass-modal gameover-modal">
-        {isNewRecord && <div className="new-record-badge">✨ NEW RECORD!</div>}
+        {isNewRecord && (
+          <div className="new-record-badge">
+            <IconTrophy size={14} />
+            <span>NEW RECORD!</span>
+          </div>
+        )}
         <h2 className={`result-title ${statusClass}`}>{headline}</h2>
         <p className="result-subtitle">{subline}</p>
 

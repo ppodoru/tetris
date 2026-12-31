@@ -1,5 +1,6 @@
-// PeerJS (WebRTC P2P) networking client for serverless 1v1 Tetris multiplayer
+// PeerJS (WebRTC P2P) networking client for serverless 1v1 Tetris multiplayer + Gossip Leaderboard Sync
 import type { TetrisEngine } from './engine';
+import type { LeaderboardStore, MatchRecord } from './leaderboard';
 
 export interface PeerDataConnection {
   open: boolean;
@@ -62,14 +63,21 @@ type P2PMessage =
   | { kind: 'game_start'; room: string; opponentName: string }
   | { kind: 'room_full' }
   | { kind: 'game_action'; payload: GameActionPayload }
-  | { kind: 'game_over'; winner: string; loser: string; senderLost: boolean }
+  | { kind: 'game_over'; winner: string; loser: string; senderLost: boolean; match?: MatchRecord }
+  | { kind: 'leaderboard_sync'; store: LeaderboardStore }
   | { kind: 'leave' };
 
 export interface P2PCallbacks {
   onRoomCreated?: (code: string) => void;
   onGameStart: (room: string, opponentName: string) => void;
   onOpponentAction: (payload: GameActionPayload) => void;
-  onGameOver: (data: { winner: string; loser: string; localWon: boolean }) => void;
+  onGameOver: (data: {
+    winner: string;
+    loser: string;
+    localWon: boolean;
+    match?: MatchRecord;
+  }) => void;
+  onLeaderboardSync?: (store: LeaderboardStore) => void;
   onOpponentDisconnected: () => void;
   onError: (message: string) => void;
 }
@@ -240,7 +248,13 @@ export class TetrisP2PClient {
             winner: raw.winner,
             loser: raw.loser,
             localWon: Boolean(raw.senderLost),
+            match: raw.match,
           });
+          break;
+        case 'leaderboard_sync':
+          if (raw.store) {
+            this.callbacks.onLeaderboardSync?.(raw.store);
+          }
           break;
         case 'leave':
           this.callbacks.onOpponentDisconnected();
@@ -267,13 +281,20 @@ export class TetrisP2PClient {
     }
   }
 
-  sendGameOver(winner: string, loser: string) {
+  sendLeaderboardSync(store: LeaderboardStore) {
+    if (this.conn?.open) {
+      this.conn.send({ kind: 'leaderboard_sync', store } satisfies P2PMessage);
+    }
+  }
+
+  sendGameOver(winner: string, loser: string, match?: MatchRecord) {
     if (this.conn?.open) {
       this.conn.send({
         kind: 'game_over',
         winner,
         loser,
         senderLost: true,
+        match,
       } satisfies P2PMessage);
     }
   }

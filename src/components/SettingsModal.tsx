@@ -7,15 +7,18 @@ import {
   type HandlingSettings,
   type AudioSettings,
 } from '../constants';
-import { getKeyDisplayName } from '../storage';
+import { getKeyDisplayName, type VisualSettings } from '../storage';
+import { IconClose, IconSettings } from './Icons';
 
 interface SettingsModalProps {
   bindings: KeyBindings;
   handling: HandlingSettings;
   audio: AudioSettings;
+  visual: VisualSettings;
   onChangeBindings: (next: KeyBindings) => void;
   onChangeHandling: (next: HandlingSettings) => void;
   onChangeAudio: (next: Partial<AudioSettings>) => void;
+  onChangeVisual: (next: Partial<VisualSettings>) => void;
   onClose: () => void;
 }
 
@@ -35,9 +38,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   bindings,
   handling,
   audio,
+  visual,
   onChangeBindings,
   onChangeHandling,
   onChangeAudio,
+  onChangeVisual,
   onClose,
 }) => {
   const [tab, setTab] = useState<'controls' | 'handling' | 'audio'>('controls');
@@ -66,9 +71,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="glass-modal settings-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>⚙️ Settings</h2>
+          <div className="modal-title-row">
+            <IconSettings size={20} className="accent-icon" />
+            <h2>SETTINGS</h2>
+          </div>
           <button type="button" className="icon-close-btn" onClick={onClose} aria-label="Close">
-            ✕
+            <IconClose size={18} />
           </button>
         </div>
 
@@ -85,14 +93,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             className={`tab-btn ${tab === 'handling' ? 'active' : ''}`}
             onClick={() => setTab('handling')}
           >
-            조작 감도 (DAS/ARR)
+            감도 (DAS/ARR)
           </button>
           <button
             type="button"
             className={`tab-btn ${tab === 'audio' ? 'active' : ''}`}
             onClick={() => setTab('audio')}
           >
-            오디오
+            오디오 · 화면
           </button>
         </div>
 
@@ -160,7 +168,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 value={handling.arr}
                 onChange={(e) => onChangeHandling({ ...handling, arr: Number(e.target.value) })}
               />
-              <small>0ms로 설정하면 DAS 이후 벽 끝까지 즉시 이동합니다 (TETR.IO 프로 스타일)</small>
+              <small>0ms로 설정하면 DAS 이후 벽 끝까지 즉시 이동합니다</small>
             </div>
 
             <div className="slider-group">
@@ -229,6 +237,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 type="checkbox"
                 checked={audio.muted}
                 onChange={(e) => onChangeAudio({ muted: e.target.checked })}
+              />
+            </label>
+
+            <label className="toggle-row">
+              <span>인터랙티브 사이버 배경 애니메이션</span>
+              <input
+                type="checkbox"
+                checked={visual.animatedBg}
+                onChange={(e) => onChangeVisual({ animatedBg: e.target.checked })}
               />
             </label>
 

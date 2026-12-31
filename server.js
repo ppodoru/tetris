@@ -13,6 +13,9 @@ const io = new Server(PORT, {
   }
 });
 
+const DIFFICULTY_RANK = { easy: 1, normal: 2, hard: 3, master: 4 };
+const MAX_MATCHES = 400;
+
 // Track rooms: roomCode -> { players: [{ id, name }], started: bool }
 const rooms = new Map();
 
@@ -39,29 +42,137 @@ function broadcastRoomList() {
   io.emit('room_list', getAvailableRooms());
 }
 
-// --- Leaderboard ---
+// --- Unified v2 Leaderboard Store (auto-migrates v1 format) ---
+function createEmptyStore() {
+  return { version: 2, matches: {}, solo: {}, legacyBattle: {} };
+}
+
+function normalizeStore(raw) {
+  const store = createEmptyStore();
+  if (!raw || typeof raw !== 'object') return store;
+
+  if (raw.version === 2) {
+    if (raw.matches && typeof raw.matches === 'object') {
+      store.matches = { ...raw.matches };
+    }
+    if (raw.solo && typeof raw.solo === 'object') {
+      store.solo = { ...raw.solo };
+    }
+    if (raw.legacyBattle && typeof raw.legacyBattle === 'object') {
+      store.legacyBattle = { ...raw.legacyBattle };
+    }
+    return store;
+  }
+
+  // Migrate v1 { playerName: { wins, losses } }
+  for (const [name, stats] of Object.entries(raw)) {
+    if (stats && typeof stats === 'object') {
+      store.legacyBattle[name] = {
+        wins: Math.max(0, Number(stats.wins) || 0),
+        losses: Math.max(0, Number(stats.losses) || 0),
+      };
+    }
+  }
+  return store;
+}
+
+function mergeStores(baseRaw, incRaw) {
+  const base = normalizeStore(baseRaw);
+  const inc = normalizeStore(incRaw);
+
+  const merged = {
+    version: 2,
+    matches: { ...base.matches },
+    solo: { ...base.solo },
+    legacyBattle: { ...base.legacyBattle },
+  };
+
+  for (const [id, m] of Object.entries(inc.matches)) {
+    if (!merged.matches[id] && m && m.winner && m.loser) {
+      merged.matches[id] = m;
+    }
+  }
+
+  // Prune to latest MAX_MATCHES
+  const matchEntries = Object.entries(merged.matches);
+  if (matchEntries.length > MAX_MATCHES) {
+    matchEntries.sort((a, b) => (b[1].timestamp || 0) - (a[1].timestamp || 0));
+    merged.matches = Object.fromEntries(matchEntries.slice(0, MAX_MATCHES));
+  }
+
+  for (const [name, s] of Object.entries(inc.solo)) {
+    if (!s || typeof s !== 'object') continue;
+    const cur = merged.solo[name];
+    if (!cur) {
+      merged.solo[name] = { ...s, name };
+      continue;
+    }
+    const next = { ...cur };
+    if (typeof s.bestSprintSec === 'number' && s.bestSprintSec > 0) {
+      if (cur.bestSprintSec == null || s.bestSprintSec < cur.bestSprintSec) {
+        next.bestSprintSec = s.bestSprintSec;
+        next.sprintPps = s.sprintPps || 0;
+        next.sprintAt = s.sprintAt || Date.now();
+      }
+    }
+    if ((s.bestMarathonScore || 0) > (cur.bestMarathonScore || 0)) {
+      next.bestMarathonScore = s.bestMarathonScore;
+      next.marathonLevel = s.marathonLevel || 1;
+      next.marathonLines = s.marathonLines || 0;
+      next.marathonAt = s.marathonAt || Date.now();
+    }
+    if ((s.aiWins || 0) > (cur.aiWins || 0)) {
+      next.aiWins = s.aiWins;
+    }
+    if (
+      s.aiBestDifficulty &&
+      DIFFICULTY_RANK[s.aiBestDifficulty] > (DIFFICULTY_RANK[cur.aiBestDifficulty] || 0)
+    ) {
+      next.aiBestDifficulty = s.aiBestDifficulty;
+      next.aiAt = s.aiAt || Date.now();
+    }
+    next.aiBestApm = Math.max(cur.aiBestApm || 0, s.aiBestApm || 0);
+    next.aiBestScore = Math.max(cur.aiBestScore || 0, s.aiBestScore || 0);
+    next.updatedAt = Math.max(cur.updatedAt || 0, s.updatedAt || 0);
+    merged.solo[name] = next;
+  }
+
+  for (const [name, lb] of Object.entries(inc.legacyBattle)) {
+    const cur = merged.legacyBattle[name];
+    if (!cur) {
+      merged.legacyBattle[name] = { ...lb };
+    } else {
+      merged.legacyBattle[name] = {
+        wins: Math.max(cur.wins || 0, lb.wins || 0),
+        losses: Math.max(cur.losses || 0, lb.losses || 0),
+      };
+    }
+  }
+
+  return merged;
+}
+
 function loadLeaderboard() {
   try {
     if (fs.existsSync(LEADERBOARD_FILE)) {
-      return JSON.parse(fs.readFileSync(LEADERBOARD_FILE, 'utf-8'));
+      return normalizeStore(JSON.parse(fs.readFileSync(LEADERBOARD_FILE, 'utf-8')));
     }
   } catch (e) {
     console.error('Failed to load leaderboard:', e);
   }
-  return {};
+  return createEmptyStore();
 }
 
 function saveLeaderboard(data) {
   fs.writeFileSync(LEADERBOARD_FILE, JSON.stringify(data, null, 2));
 }
 
-let leaderboard = loadLeaderboard(); // { playerName: { wins, losses } }
+let leaderboard = loadLeaderboard();
 const resultRecordedRooms = new Set();
 
 io.on("connection", (socket) => {
   console.log("Player connected:", socket.id);
 
-  // Create a new room
   socket.on("create_room", ({ name }) => {
     let code = generateRoomCode();
     while (rooms.has(code)) {
@@ -79,7 +190,6 @@ io.on("connection", (socket) => {
     console.log(`Room ${code} created by ${name} (${socket.id})`);
   });
 
-  // Join an existing room
   socket.on("join_room", ({ name, room }) => {
     const roomCode = String(room || '').trim().toUpperCase();
     const roomData = rooms.get(roomCode);
@@ -119,12 +229,10 @@ io.on("connection", (socket) => {
     console.log(`Room ${roomCode}: ${guest.name} joined. Game starting!`);
   });
 
-  // List available rooms
   socket.on("list_rooms", () => {
     socket.emit("room_list", getAvailableRooms());
   });
 
-  // Relay game actions
   socket.on("game_action", (data) => {
     if (data?.room) {
       if (data.type === 'restart') {
@@ -134,8 +242,22 @@ io.on("connection", (socket) => {
     }
   });
 
-  // Report game result (supports winner/loser socket IDs so duplicate nicknames never collide)
-  socket.on("game_result", ({ winner, loser, room, reporterLost }) => {
+  // Bidirectional leaderboard merge between client and server
+  socket.on("sync_leaderboard", (clientStore) => {
+    leaderboard = loadLeaderboard();
+    if (clientStore && typeof clientStore === 'object') {
+      leaderboard = mergeStores(leaderboard, clientStore);
+      saveLeaderboard(leaderboard);
+    }
+    io.emit("leaderboard_store", leaderboard);
+  });
+
+  socket.on("get_leaderboard", () => {
+    leaderboard = loadLeaderboard();
+    socket.emit("leaderboard_store", leaderboard);
+  });
+
+  socket.on("game_result", ({ winner, loser, room, reporterLost, match }) => {
     if (room) {
       if (resultRecordedRooms.has(room)) {
         return;
@@ -144,14 +266,26 @@ io.on("connection", (socket) => {
     }
 
     leaderboard = loadLeaderboard();
-    if (winner) {
-      if (!leaderboard[winner]) leaderboard[winner] = { wins: 0, losses: 0 };
-      leaderboard[winner].wins++;
-    }
-    if (loser) {
-      if (!leaderboard[loser]) leaderboard[loser] = { wins: 0, losses: 0 };
-      leaderboard[loser].losses++;
-    }
+    const record = match && match.id
+      ? match
+      : {
+          id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          timestamp: Date.now(),
+          winner: winner || 'Player',
+          loser: loser || 'Opponent',
+          winnerLines: 0,
+          loserLines: 0,
+          winnerApm: 0,
+          loserApm: 0,
+          durationSec: 0,
+        };
+
+    leaderboard = mergeStores(leaderboard, {
+      version: 2,
+      matches: { [record.id]: record },
+      solo: {},
+      legacyBattle: {},
+    });
     saveLeaderboard(leaderboard);
     console.log(`Result: ${winner} beat ${loser} (room: ${room})`);
 
@@ -169,26 +303,17 @@ io.on("connection", (socket) => {
           loserSocketId = other?.id ?? null;
         }
       }
-      io.to(room).emit("game_over", { winner, loser, winnerSocketId, loserSocketId });
+      io.to(room).emit("game_over", { winner, loser, winnerSocketId, loserSocketId, match: record });
     }
+    io.emit("leaderboard_store", leaderboard);
   });
 
-  // Get leaderboard
-  socket.on("get_leaderboard", () => {
-    leaderboard = loadLeaderboard();
-    const sorted = Object.entries(leaderboard)
-      .map(([name, stats]) => ({ name, ...stats }))
-      .sort((a, b) => b.wins - a.wins || a.losses - b.losses);
-    socket.emit("leaderboard_data", sorted);
-  });
-
-  // Reset leaderboard
   socket.on("reset_leaderboard", () => {
-    leaderboard = {};
+    leaderboard = createEmptyStore();
     saveLeaderboard(leaderboard);
     resultRecordedRooms.clear();
     console.log("Leaderboard reset by:", socket.id);
-    io.emit("leaderboard_data", []);
+    io.emit("leaderboard_store", leaderboard);
   });
 
   socket.on("disconnecting", () => {

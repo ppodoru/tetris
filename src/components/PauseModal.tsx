@@ -1,5 +1,6 @@
 import React from 'react';
 import type { GameMode } from '../constants';
+import { IconClose, IconPlay, IconRefresh, IconSettings } from './Icons';
 
 interface PauseModalProps {
   gameMode: GameMode;
@@ -30,18 +31,22 @@ const PauseModal: React.FC<PauseModalProps> = ({
 
         <div className="pause-actions">
           <button type="button" className="btn-primary" onClick={onResume}>
-            ▶ 계속하기
+            <IconPlay size={16} />
+            <span>계속하기</span>
           </button>
           {!isRemote && (
             <button type="button" className="btn-accent blue" onClick={onRestart}>
-              ↻ 처음부터 다시
+              <IconRefresh size={16} />
+              <span>처음부터 다시</span>
             </button>
           )}
           <button type="button" className="btn-ghost" onClick={onOpenSettings}>
-            ⚙️ 설정 (키/감도/오디오)
+            <IconSettings size={16} />
+            <span>설정 (키 / 감도 / 오디오)</span>
           </button>
           <button type="button" className="btn-danger" onClick={onQuitToMenu}>
-            ✕ 메뉴로 나가기
+            <IconClose size={16} />
+            <span>메뉴로 나가기</span>
           </button>
         </div>
       </div>

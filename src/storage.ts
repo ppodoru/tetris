@@ -5,19 +5,18 @@ import {
   type HandlingSettings,
 } from './constants';
 
-const LOCAL_LEADERBOARD_KEY = 'tetrisLocalLeaderboard';
 const BINDINGS_KEY = 'tetrisBindings';
 const HANDLING_KEY = 'tetrisHandling';
 const PLAYER_NAME_KEY = 'tetrisPlayerName';
-const SOLO_RECORDS_KEY = 'tetrisSoloRecords';
+const VISUAL_SETTINGS_KEY = 'tetrisVisualSettings';
 
-export type LeaderboardEntry = { name: string; wins: number; losses: number };
-
-export interface SoloRecords {
-  bestSprintSec: number | null;
-  bestMarathonScore: number;
-  bestMarathonLines: number;
+export interface VisualSettings {
+  animatedBg: boolean;
 }
+
+export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
+  animatedBg: true,
+};
 
 export function isLocalNetworkHost(): boolean {
   const host = window.location.hostname;
@@ -95,89 +94,22 @@ export function saveHandling(handling: HandlingSettings) {
   }
 }
 
-export function loadSoloRecords(): SoloRecords {
+export function loadVisualSettings(): VisualSettings {
   try {
-    const raw = localStorage.getItem(SOLO_RECORDS_KEY);
-    if (!raw) {
-      return { bestSprintSec: null, bestMarathonScore: 0, bestMarathonLines: 0 };
-    }
-    const parsed = JSON.parse(raw) as Partial<SoloRecords>;
+    const raw = localStorage.getItem(VISUAL_SETTINGS_KEY);
+    if (!raw) return DEFAULT_VISUAL_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<VisualSettings>;
     return {
-      bestSprintSec: typeof parsed.bestSprintSec === 'number' ? parsed.bestSprintSec : null,
-      bestMarathonScore: typeof parsed.bestMarathonScore === 'number' ? parsed.bestMarathonScore : 0,
-      bestMarathonLines: typeof parsed.bestMarathonLines === 'number' ? parsed.bestMarathonLines : 0,
+      animatedBg: typeof parsed.animatedBg === 'boolean' ? parsed.animatedBg : true,
     };
   } catch {
-    return { bestSprintSec: null, bestMarathonScore: 0, bestMarathonLines: 0 };
+    return DEFAULT_VISUAL_SETTINGS;
   }
 }
 
-export function updateSoloRecords(update: {
-  sprintSec?: number;
-  marathonScore?: number;
-  marathonLines?: number;
-}): { records: SoloRecords; isNewRecord: boolean } {
-  const current = loadSoloRecords();
-  let isNewRecord = false;
-
-  if (update.sprintSec !== undefined) {
-    if (current.bestSprintSec === null || update.sprintSec < current.bestSprintSec) {
-      current.bestSprintSec = update.sprintSec;
-      isNewRecord = true;
-    }
-  }
-  if (update.marathonScore !== undefined && update.marathonScore > current.bestMarathonScore) {
-    current.bestMarathonScore = update.marathonScore;
-    isNewRecord = true;
-  }
-  if (update.marathonLines !== undefined && update.marathonLines > current.bestMarathonLines) {
-    current.bestMarathonLines = update.marathonLines;
-  }
-
+export function saveVisualSettings(settings: VisualSettings) {
   try {
-    localStorage.setItem(SOLO_RECORDS_KEY, JSON.stringify(current));
-  } catch {
-    // ignore
-  }
-
-  return { records: current, isNewRecord };
-}
-
-export function loadLocalLeaderboard(): LeaderboardEntry[] {
-  try {
-    const raw = localStorage.getItem(LOCAL_LEADERBOARD_KEY);
-    if (!raw) return [];
-    const map = JSON.parse(raw) as Record<string, { wins: number; losses: number }>;
-    return Object.entries(map)
-      .map(([name, stats]) => ({ name, wins: stats.wins || 0, losses: stats.losses || 0 }))
-      .sort((a, b) => b.wins - a.wins || a.losses - b.losses);
-  } catch {
-    return [];
-  }
-}
-
-export function recordLocalLeaderboard(winner: string, loser: string): LeaderboardEntry[] {
-  try {
-    const raw = localStorage.getItem(LOCAL_LEADERBOARD_KEY);
-    const map: Record<string, { wins: number; losses: number }> = raw ? JSON.parse(raw) : {};
-    if (winner) {
-      if (!map[winner]) map[winner] = { wins: 0, losses: 0 };
-      map[winner].wins++;
-    }
-    if (loser) {
-      if (!map[loser]) map[loser] = { wins: 0, losses: 0 };
-      map[loser].losses++;
-    }
-    localStorage.setItem(LOCAL_LEADERBOARD_KEY, JSON.stringify(map));
-  } catch {
-    // ignore
-  }
-  return loadLocalLeaderboard();
-}
-
-export function clearLocalLeaderboard(): void {
-  try {
-    localStorage.removeItem(LOCAL_LEADERBOARD_KEY);
+    localStorage.setItem(VISUAL_SETTINGS_KEY, JSON.stringify(settings));
   } catch {
     // ignore
   }
@@ -188,6 +120,17 @@ export function formatTime(seconds: number): string {
   const secs = Math.floor(seconds % 60);
   const ms = Math.floor((seconds % 1) * 100);
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(ms).padStart(2, '0')}`;
+}
+
+export function formatShortDate(ts: number): string {
+  if (!ts) return '-';
+  const diffMin = Math.floor((Date.now() - ts) / 60000);
+  if (diffMin < 1) return '방금';
+  if (diffMin < 60) return `${diffMin}분 전`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}시간 전`;
+  const d = new Date(ts);
+  return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
 export function getKeyDisplayName(code: string): string {

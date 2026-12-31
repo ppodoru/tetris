@@ -4,12 +4,26 @@ import './App.css';
 import { TetrisEngine } from './engine';
 import { TetrisAI, type AIPlan } from './ai';
 import TetrisBoard, { type BoardFxHandle } from './components/TetrisBoard';
+import BackgroundCanvas, { type BackgroundFxHandle } from './components/BackgroundCanvas';
 import StartMenu from './components/StartMenu';
 import SettingsModal from './components/SettingsModal';
 import GameOverModal from './components/GameOverModal';
 import PauseModal from './components/PauseModal';
 import {
+  IconBolt,
+  IconBot,
+  IconGlobe,
+  IconInfinity,
+  IconPause,
+  IconPlay,
+  IconSettings,
+  IconSync,
+  IconVolumeOff,
+  IconVolumeOn,
+} from './components/Icons';
+import {
   AI_DIFFICULTIES,
+  COLORS,
   SPRINT_TARGET_LINES,
   getGravityMs,
   type AIDifficulty,
@@ -21,22 +35,31 @@ import {
 import { TetrisP2PClient, type GameActionPayload } from './p2p';
 import { soundEngine } from './sound';
 import {
-  clearLocalLeaderboard,
+  clearLeaderboardStore,
+  createMatchId,
+  loadLeaderboardStore,
+  mergeLeaderboardStores,
+  recordAIVictory,
+  recordBattleMatch,
+  recordMarathonAchievement,
+  recordSprintAchievement,
+  saveLeaderboardStore,
+  type LeaderboardStore,
+  type MatchRecord,
+} from './leaderboard';
+import {
   formatTime,
   getKeyDisplayName,
   isLocalNetworkHost,
   loadBindings,
   loadHandling,
-  loadLocalLeaderboard,
   loadPlayerName,
-  loadSoloRecords,
-  recordLocalLeaderboard,
+  loadVisualSettings,
   saveBindings,
   saveHandling,
   savePlayerName,
-  updateSoloRecords,
-  type LeaderboardEntry,
-  type SoloRecords,
+  saveVisualSettings,
+  type VisualSettings,
 } from './storage';
 
 function readInviteRoomFromUrl(): string {
@@ -60,6 +83,7 @@ function App() {
 
   const playerFxRef = useRef<BoardFxHandle>(null);
   const cpuFxRef = useRef<BoardFxHandle>(null);
+  const bgFxRef = useRef<BackgroundFxHandle>(null);
   const appRef = useRef<HTMLDivElement>(null);
   const touchArenaRef = useRef<HTMLElement>(null);
   const gestureRef = useRef<{
@@ -78,7 +102,16 @@ function App() {
   const [bindings, setBindings] = useState<KeyBindings>(loadBindings);
   const [handling, setHandling] = useState<HandlingSettings>(loadHandling);
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() => soundEngine.getSettings());
+  const [visualSettings, setVisualSettings] = useState<VisualSettings>(loadVisualSettings);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
+  // Player & unified leaderboard store
+  const [playerName, setPlayerName] = useState(loadPlayerName);
+  const [leaderboardStore, setLeaderboardStore] = useState<LeaderboardStore>(() =>
+    loadLeaderboardStore(loadPlayerName())
+  );
+  const [syncToast, setSyncToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   // Game session state
   const [isGameStarted, setIsGameStarted] = useState(false);
@@ -89,10 +122,8 @@ function App() {
   const [countdown, setCountdown] = useState<number | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [isNewRecord, setIsNewRecord] = useState(false);
-  const [soloRecords, setSoloRecords] = useState<SoloRecords>(loadSoloRecords);
 
   // Networking & lobby state
-  const [playerName, setPlayerName] = useState(loadPlayerName);
   const [opponentName, setOpponentName] = useState('');
   const [remoteStatus, setRemoteStatus] = useState<'disconnected' | 'waiting' | 'connected'>('disconnected');
   const [availableRooms, setAvailableRooms] = useState<Array<{ code: string; hostName: string }>>([]);
@@ -100,7 +131,6 @@ function App() {
   const [lobbyView, setLobbyView] = useState<'none' | 'create' | 'join'>(() =>
     readInviteRoomFromUrl() ? 'join' : 'none'
   );
-  const [leaderboardData, setLeaderboardData] = useState<LeaderboardEntry[]>(loadLocalLeaderboard);
   const [networkBackend, setNetworkBackend] = useState<'socket' | 'p2p'>(() =>
     isLocalNetworkHost() ? 'socket' : 'p2p'
   );
@@ -115,6 +145,9 @@ function App() {
   const p2pRef = useRef<TetrisP2PClient | null>(null);
   const roomRef = useRef<string | null>(null);
   const gameModeRef = useRef<GameMode>(gameMode);
+  const playerNameRef = useRef<string>(playerName);
+  const aiDifficultyRef = useRef<AIDifficulty>(aiDifficulty);
+  const leaderboardRef = useRef<LeaderboardStore>(leaderboardStore);
   const gameResultReported = useRef(false);
   const soloRecordSaved = useRef(false);
   const rematchStateRef = useRef(rematchState);
@@ -140,8 +173,67 @@ function App() {
   }, [gameMode]);
 
   useEffect(() => {
+    playerNameRef.current = playerName;
+  }, [playerName]);
+
+  useEffect(() => {
+    aiDifficultyRef.current = aiDifficulty;
+  }, [aiDifficulty]);
+
+  useEffect(() => {
+    leaderboardRef.current = leaderboardStore;
+  }, [leaderboardStore]);
+
+  useEffect(() => {
     rematchStateRef.current = rematchState;
   }, [rematchState]);
+
+  const showToast = useCallback((message: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setSyncToast(message);
+    toastTimerRef.current = window.setTimeout(() => {
+      setSyncToast(null);
+      toastTimerRef.current = null;
+    }, 3400);
+  }, []);
+
+  const mergeIncomingLeaderboard = useCallback(
+    (incoming: LeaderboardStore, notify = true) => {
+      const { merged, addedMatches, updatedPlayers } = mergeLeaderboardStores(
+        leaderboardRef.current,
+        incoming
+      );
+      saveLeaderboardStore(merged);
+      leaderboardRef.current = merged;
+      setLeaderboardStore(merged);
+
+      if (notify && (addedMatches > 0 || updatedPlayers > 0)) {
+        const parts: string[] = [];
+        if (addedMatches > 0) parts.push(`매치 +${addedMatches}`);
+        if (updatedPlayers > 0) parts.push(`기록 +${updatedPlayers}`);
+        showToast(`리더보드 자동 병합 완료 (${parts.join(', ')})`);
+      }
+    },
+    [showToast]
+  );
+
+  const pushSoloSyncToServer = useCallback((store: LeaderboardStore) => {
+    if (!isLocalNetworkHost()) return;
+    const s = io({ reconnection: false, timeout: 1500 });
+    s.on('connect', () => {
+      s.emit('sync_leaderboard', store);
+    });
+    s.on('leaderboard_store', (serverStore) => {
+      const { merged } = mergeLeaderboardStores(leaderboardRef.current, serverStore);
+      saveLeaderboardStore(merged);
+      leaderboardRef.current = merged;
+      setLeaderboardStore(merged);
+      s.disconnect();
+    });
+    s.on('connect_error', () => s.disconnect());
+  }, []);
 
   const clearInputTimers = useCallback(() => {
     keysPressedRef.current.clear();
@@ -200,6 +292,11 @@ function App() {
     }
   }, [playerEngine, sendRemoteAction]);
 
+  const getCurrentElapsedSec = useCallback(() => {
+    if (startTimeRef.current === null) return 0;
+    return Math.max(0.01, (performance.now() - startTimeRef.current - pausedAccumRef.current) / 1000);
+  }, []);
+
   // Begin or restart a match cleanly with 3-2-1-GO countdown
   const beginSession = useCallback(
     (mode: GameMode) => {
@@ -208,6 +305,7 @@ function App() {
       cpuEngine.reset();
       playerFxRef.current?.resetFx();
       cpuFxRef.current?.resetFx();
+      bgFxRef.current?.setDanger(false);
       aiPlanRef.current = null;
       aiThinkUntilRef.current = 0;
       gameResultReported.current = false;
@@ -241,21 +339,27 @@ function App() {
       localWon?: boolean;
       winnerSocketId?: string | null;
       loserSocketId?: string | null;
+      match?: MatchRecord;
     }) => void;
+    onLeaderboardSync: (store: LeaderboardStore) => void;
     onOpponentDisconnected: () => void;
   }>({
     onOpponentAction: () => {},
     onGameOver: () => {},
+    onLeaderboardSync: () => {},
     onOpponentDisconnected: () => {},
   });
 
-  // Wire engine callbacks (visual FX + sound + networking + sprint clear)
+  // Wire engine callbacks (visual FX + background FX + sound + networking + unified leaderboard)
   useEffect(() => {
     playerEngine.setCallbacks({
       onMove: () => soundEngine.playMove(),
       onRotate: (isTSpin) => soundEngine.playRotate(Boolean(isTSpin)),
       onHold: () => soundEngine.playHold(),
-      onLock: () => soundEngine.playLock(),
+      onLock: () => {
+        soundEngine.playLock();
+        bgFxRef.current?.setDanger(playerEngine.isDangerState());
+      },
       onLockCells: (cells) => playerFxRef.current?.triggerLock(cells),
       onHardDrop: (evt) => {
         soundEngine.playHardDrop();
@@ -263,10 +367,22 @@ function App() {
       },
       onClearEvent: (evt) => {
         playerFxRef.current?.triggerClear(evt);
+        bgFxRef.current?.setDanger(playerEngine.isDangerState());
+
         if (evt.isPerfectClear) {
           soundEngine.playPerfectClear();
+          bgFxRef.current?.pulse('#ffd600', 1.15);
         } else if (evt.lines > 0) {
           soundEngine.playClear(evt.lines, evt.combo, evt.isTSpin || evt.isTSpinMini, evt.isB2B);
+          const pulseColor =
+            evt.isTSpin || evt.isTSpinMini
+              ? '#c048ff'
+              : evt.lines >= 4
+                ? '#00e5ff'
+                : COLORS[evt.pieceType];
+          const pulseIntensity =
+            evt.lines >= 4 || evt.isTSpin ? 0.95 : Math.min(0.8, 0.32 + evt.lines * 0.14);
+          bgFxRef.current?.pulse(pulseColor, pulseIntensity);
         }
         soundEngine.setBgmLevel(playerEngine.level);
 
@@ -275,41 +391,58 @@ function App() {
           playerEngine.markVictory();
           soundEngine.stopBgm();
           soundEngine.playVictory();
+          bgFxRef.current?.pulse('#00e676', 1.1);
+
           if (!soloRecordSaved.current) {
             soloRecordSaved.current = true;
-            const finalSec =
-              startTimeRef.current !== null
-                ? Math.max(0.01, (performance.now() - startTimeRef.current - pausedAccumRef.current) / 1000)
-                : 0.01;
+            const finalSec = getCurrentElapsedSec();
             setElapsedSec(finalSec);
-            const { records, isNewRecord: nr } = updateSoloRecords({ sprintSec: finalSec });
-            setSoloRecords(records);
+            const pps = finalSec > 0 ? playerEngine.piecesPlaced / finalSec : 0;
+            const { store: updated, isNewRecord: nr } = recordSprintAchievement(
+              leaderboardRef.current,
+              playerNameRef.current || 'Player',
+              finalSec,
+              pps
+            );
+            leaderboardRef.current = updated;
+            setLeaderboardStore(updated);
             setIsNewRecord(nr);
+            if (nr) pushSoloSyncToServer(updated);
           }
         }
       },
       onAttack: (lines) => {
         if (gameModeRef.current === 'ai') {
           cpuEngine.receiveGarbage(lines);
+          bgFxRef.current?.spawnAttackBeam(true, '#00e5ff');
         } else if (gameModeRef.current === 'remote') {
           sendRemoteAction({ type: 'attack', attack: lines });
+          bgFxRef.current?.spawnAttackBeam(true, '#00e5ff');
         }
       },
       onGarbageApplied: (lines) => {
         soundEngine.playGarbageHit();
         playerFxRef.current?.triggerGarbageHit(lines);
+        bgFxRef.current?.pulse('#ff3355', 0.75);
+        bgFxRef.current?.setDanger(playerEngine.isDangerState());
       },
       onGameOver: () => {
         soundEngine.stopBgm();
         soundEngine.playGameOver();
+        bgFxRef.current?.setDanger(false);
         if (gameModeRef.current === 'marathon' && !soloRecordSaved.current) {
           soloRecordSaved.current = true;
-          const { records, isNewRecord: nr } = updateSoloRecords({
-            marathonScore: playerEngine.score,
-            marathonLines: playerEngine.linesCleared,
-          });
-          setSoloRecords(records);
+          const { store: updated, isNewRecord: nr } = recordMarathonAchievement(
+            leaderboardRef.current,
+            playerNameRef.current || 'Player',
+            playerEngine.score,
+            playerEngine.level,
+            playerEngine.linesCleared
+          );
+          leaderboardRef.current = updated;
+          setLeaderboardStore(updated);
           setIsNewRecord(nr);
+          if (nr) pushSoloSyncToServer(updated);
         }
         forceRender();
       },
@@ -326,6 +459,7 @@ function App() {
       onAttack: (lines) => {
         if (gameModeRef.current === 'ai') {
           playerEngine.receiveGarbage(lines);
+          bgFxRef.current?.spawnAttackBeam(false, '#ff3366');
         }
       },
       onGarbageApplied: (lines) => {
@@ -334,11 +468,37 @@ function App() {
       onGameOver: () => {
         soundEngine.stopBgm();
         soundEngine.playVictory();
+        bgFxRef.current?.pulse('#00e676', 1.1);
+        bgFxRef.current?.setDanger(false);
+        if (gameModeRef.current === 'ai' && !soloRecordSaved.current) {
+          soloRecordSaved.current = true;
+          const dur = getCurrentElapsedSec();
+          const apm = dur > 1 ? (playerEngine.attackSent / dur) * 60 : 0;
+          const { store: updated, isNewRecord: nr } = recordAIVictory(
+            leaderboardRef.current,
+            playerNameRef.current || 'Player',
+            aiDifficultyRef.current,
+            apm,
+            playerEngine.score
+          );
+          leaderboardRef.current = updated;
+          setLeaderboardStore(updated);
+          setIsNewRecord(nr);
+          if (nr) pushSoloSyncToServer(updated);
+        }
         forceRender();
       },
       onStateChange: () => forceRender(),
     });
-  }, [playerEngine, cpuEngine, sendRemoteAction, syncState, forceRender]);
+  }, [
+    playerEngine,
+    cpuEngine,
+    sendRemoteAction,
+    syncState,
+    forceRender,
+    getCurrentElapsedSec,
+    pushSoloSyncToServer,
+  ]);
 
   // Cleanup engines & audio on unmount
   useEffect(() => {
@@ -348,34 +508,36 @@ function App() {
       soundEngine.stopBgm();
       cleanupNetwork();
       clearInputTimers();
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
     };
   }, [playerEngine, cpuEngine, cleanupNetwork, clearInputTimers]);
 
-  // Detect local server & load leaderboard on menu
+  // Detect local server & bidirectionally merge leaderboard when on menu
   useEffect(() => {
     if (gameMode !== 'menu' || !isLocalNetworkHost()) return;
 
     const s = io({ reconnection: false, timeout: 1500 });
     s.on('connect', () => {
       setNetworkBackend('socket');
-      s.emit('get_leaderboard');
+      s.emit('sync_leaderboard', leaderboardRef.current);
     });
-    s.on('leaderboard_data', (data) => {
-      setLeaderboardData(data);
+    s.on('leaderboard_store', (serverStore) => {
+      mergeIncomingLeaderboard(serverStore, false);
       s.disconnect();
     });
     s.on('connect_error', () => {
       setNetworkBackend('p2p');
-      setLeaderboardData(loadLocalLeaderboard());
       s.disconnect();
     });
 
     return () => {
       s.disconnect();
     };
-  }, [gameMode]);
+  }, [gameMode, mergeIncomingLeaderboard]);
 
-  // Remote event handlers (Socket.IO & P2P)
+  // Remote event handlers (Socket.IO & P2P) + Gossip Leaderboard Merge
   useEffect(() => {
     const onGameOver = (data: {
       winner: string;
@@ -383,6 +545,7 @@ function App() {
       localWon?: boolean;
       winnerSocketId?: string | null;
       loserSocketId?: string | null;
+      match?: MatchRecord;
     }) => {
       let didWin = false;
       if (typeof data.localWon === 'boolean') {
@@ -397,16 +560,24 @@ function App() {
         cpuEngine.forceGameOver();
         soundEngine.stopBgm();
         soundEngine.playVictory();
+        bgFxRef.current?.pulse('#00e676', 1.1);
       } else {
         playerEngine.forceGameOver();
         soundEngine.stopBgm();
         soundEngine.playGameOver();
       }
+      bgFxRef.current?.setDanger(false);
 
-      if (p2pRef.current) {
-        setLeaderboardData(recordLocalLeaderboard(data.winner, data.loser));
+      if (data.match) {
+        const updated = recordBattleMatch(leaderboardRef.current, data.match);
+        leaderboardRef.current = updated;
+        setLeaderboardStore(updated);
       }
       forceRender();
+    };
+
+    const onLeaderboardSync = (incoming: LeaderboardStore) => {
+      mergeIncomingLeaderboard(incoming, true);
     };
 
     const onOpponentAction = (data: GameActionPayload) => {
@@ -415,6 +586,7 @@ function App() {
         forceRender();
       } else if (data.type === 'attack') {
         playerEngine.receiveGarbage(data.attack);
+        bgFxRef.current?.spawnAttackBeam(false, '#ff3366');
         forceRender();
       } else if (data.type === 'rematch_request') {
         if (rematchStateRef.current === 'waiting') {
@@ -431,11 +603,13 @@ function App() {
     const onOpponentDisconnected = () => {
       setRemoteStatus('disconnected');
       soundEngine.stopBgm();
+      bgFxRef.current?.setDanger(false);
     };
 
     remoteHandlersRef.current = {
       onOpponentAction,
       onGameOver,
+      onLeaderboardSync,
       onOpponentDisconnected,
     };
 
@@ -443,6 +617,7 @@ function App() {
       p2pRef.current.updateCallbacks({
         onOpponentAction,
         onGameOver,
+        onLeaderboardSync,
         onOpponentDisconnected,
       });
     }
@@ -454,13 +629,23 @@ function App() {
     socket.on('opponent_action', onOpponentAction);
     socket.on('opponent_disconnected', onOpponentDisconnected);
     socket.on('game_over', onGameOver);
+    socket.on('leaderboard_store', onLeaderboardSync);
 
     return () => {
       socket.off('opponent_action', onOpponentAction);
       socket.off('opponent_disconnected', onOpponentDisconnected);
       socket.off('game_over', onGameOver);
+      socket.off('leaderboard_store', onLeaderboardSync);
     };
-  }, [gameMode, cpuEngine, playerEngine, sendRemoteAction, beginSession, forceRender]);
+  }, [
+    gameMode,
+    cpuEngine,
+    playerEngine,
+    sendRemoteAction,
+    beginSession,
+    forceRender,
+    mergeIncomingLeaderboard,
+  ]);
 
   // Countdown sequence (3 -> 2 -> 1 -> GO! -> play)
   useEffect(() => {
@@ -519,7 +704,7 @@ function App() {
     }
   }, [isPaused, isGameStarted, countdown, isGameOver, gameMode]);
 
-  // Live match timer (updates every 50ms while active)
+  // Live match timer
   useEffect(() => {
     if (!isPlayActive) return;
     const timer = window.setInterval(() => {
@@ -571,40 +756,104 @@ function App() {
     return () => window.clearInterval(interval);
   }, [isPlayActive, gameMode, aiDifficulty, cpuEngine, playerEngine, forceRender]);
 
-  // Report remote match result for leaderboard
+  // Report remote match result + share deterministic MatchRecord for unified leaderboard
   useEffect(() => {
     if (!isGameOver || gameMode !== 'remote' || gameResultReported.current) return;
     gameResultReported.current = true;
     const myName = playerName || 'Player';
     const theirName = opponentName || 'Opponent';
+    const dur = getCurrentElapsedSec();
+    const myApm = dur > 1 ? Number(((playerEngine.attackSent / dur) * 60).toFixed(1)) : 0;
+    const theirApm = dur > 1 ? Number(((cpuEngine.attackSent / dur) * 60).toFixed(1)) : 0;
 
     if (socketRef.current) {
       if (playerEngine.isGameOver) {
+        const match: MatchRecord = {
+          id: createMatchId(theirName, myName),
+          timestamp: Date.now(),
+          winner: theirName,
+          loser: myName,
+          winnerLines: cpuEngine.linesCleared,
+          loserLines: playerEngine.linesCleared,
+          winnerApm: theirApm,
+          loserApm: myApm,
+          durationSec: Number(dur.toFixed(1)),
+        };
         socketRef.current.emit('game_result', {
           winner: theirName,
           loser: myName,
           room: roomRef.current,
           reporterLost: true,
+          match,
         });
       } else if (isOpponentDisconnected) {
+        const match: MatchRecord = {
+          id: createMatchId(myName, theirName),
+          timestamp: Date.now(),
+          winner: myName,
+          loser: theirName,
+          winnerLines: playerEngine.linesCleared,
+          loserLines: cpuEngine.linesCleared,
+          winnerApm: myApm,
+          loserApm: theirApm,
+          durationSec: Number(dur.toFixed(1)),
+        };
         socketRef.current.emit('game_result', {
           winner: myName,
           loser: theirName,
           room: roomRef.current,
           reporterLost: false,
+          match,
         });
       }
     } else if (p2pRef.current) {
       if (playerEngine.isGameOver) {
-        p2pRef.current.sendGameOver(theirName, myName);
-        const updated = recordLocalLeaderboard(theirName, myName);
-        queueMicrotask(() => setLeaderboardData(updated));
+        const match: MatchRecord = {
+          id: createMatchId(theirName, myName),
+          timestamp: Date.now(),
+          winner: theirName,
+          loser: myName,
+          winnerLines: cpuEngine.linesCleared,
+          loserLines: playerEngine.linesCleared,
+          winnerApm: theirApm,
+          loserApm: myApm,
+          durationSec: Number(dur.toFixed(1)),
+        };
+        p2pRef.current.sendGameOver(theirName, myName, match);
+        const updated = recordBattleMatch(leaderboardRef.current, match);
+        leaderboardRef.current = updated;
+        queueMicrotask(() => setLeaderboardStore(updated));
+        p2pRef.current.sendLeaderboardSync(updated);
       } else if (isOpponentDisconnected) {
-        const updated = recordLocalLeaderboard(myName, theirName);
-        queueMicrotask(() => setLeaderboardData(updated));
+        const match: MatchRecord = {
+          id: createMatchId(myName, theirName),
+          timestamp: Date.now(),
+          winner: myName,
+          loser: theirName,
+          winnerLines: playerEngine.linesCleared,
+          loserLines: cpuEngine.linesCleared,
+          winnerApm: myApm,
+          loserApm: theirApm,
+          durationSec: Number(dur.toFixed(1)),
+        };
+        const updated = recordBattleMatch(leaderboardRef.current, match);
+        leaderboardRef.current = updated;
+        queueMicrotask(() => setLeaderboardStore(updated));
       }
     }
-  }, [isGameOver, gameMode, playerEngine.isGameOver, isOpponentDisconnected, playerName, opponentName]);
+  }, [
+    isGameOver,
+    gameMode,
+    playerEngine.isGameOver,
+    playerEngine.attackSent,
+    playerEngine.linesCleared,
+    cpuEngine.attackSent,
+    cpuEngine.linesCleared,
+    isOpponentDisconnected,
+    playerName,
+    opponentName,
+    getCurrentElapsedSec,
+  ]);
 
   // Helper: execute horizontal DAS/ARR with proper latest-direction priority
   const stopHorizontalAutoShift = useCallback(() => {
@@ -625,16 +874,15 @@ function App() {
 
       dasTimerRef.current = window.setTimeout(() => {
         if (handling.arr === 0) {
-          // Instant ARR: snap to wall immediately, then keep checking on short tick
           while (playerEngine.move(dx, 0)) {
-            // keep sliding
+            // instant slide
           }
           forceRender();
           syncState();
           arrTimerRef.current = window.setInterval(() => {
             if (playerEngine.move(dx, 0)) {
               while (playerEngine.move(dx, 0)) {
-                // snap again after piece spawns/drops
+                // snap again
               }
               forceRender();
               syncState();
@@ -824,7 +1072,6 @@ function App() {
     };
   }, [isGameStarted, isPaused, isGameOver, isSettingsOpen]);
 
-  // Subtle haptic feedback for touch gestures
   const haptic = (ms = 8) => {
     try {
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -888,7 +1135,6 @@ function App() {
     const dx = e.clientX - g.lastStepX;
     const dy = e.clientY - g.lastStepY;
 
-    // Horizontal drag: move 1 column per step
     if (Math.abs(dx) >= cellPx) {
       const steps = Math.trunc(dx / cellPx);
       const dir = steps > 0 ? 'right' : 'left';
@@ -896,13 +1142,12 @@ function App() {
         runTouchAction(dir);
       }
       g.lastStepX += steps * cellPx;
-      g.lastStepY = e.clientY; // reset vertical accumulator while sliding horizontally
+      g.lastStepY = e.clientY;
       g.moved = true;
       g.horizontalMoved = true;
       return;
     }
 
-    // Gentle downward drag: soft drop 1 row per step
     if (dy >= cellPx * 0.9 && Math.abs(dx) < cellPx * 0.75) {
       const steps = Math.trunc(dy / (cellPx * 0.9));
       for (let i = 0; i < steps; i++) {
@@ -912,7 +1157,6 @@ function App() {
       g.moved = true;
     }
 
-    // Upward swipe: Hold
     const totalDy = e.clientY - g.startY;
     const totalDx = Math.abs(e.clientX - g.startX);
     if (!g.holdTriggered && !g.horizontalMoved && totalDy < -48 && totalDx < 42) {
@@ -932,7 +1176,6 @@ function App() {
     const totalDy = e.clientY - g.startY;
     const dist = Math.hypot(totalDx, totalDy);
 
-    // Fast downward flick -> Hard Drop
     const verticalVelocity = totalDy / elapsed;
     if (
       !g.holdTriggered &&
@@ -944,7 +1187,6 @@ function App() {
       return;
     }
 
-    // Short tap anywhere -> Rotate CW
     if (!g.moved && dist < 16 && elapsed < 260) {
       runTouchAction('rotateCW');
     }
@@ -954,7 +1196,7 @@ function App() {
     gestureRef.current = null;
   };
 
-  // Menu & Lobby actions
+  // Menu & Settings handlers
   const handlePlayerNameChange = (name: string) => {
     setPlayerName(name);
     savePlayerName(name);
@@ -975,6 +1217,12 @@ function App() {
     setAudioSettings(soundEngine.getSettings());
   };
 
+  const handleChangeVisual = (next: Partial<VisualSettings>) => {
+    const updated = { ...visualSettings, ...next };
+    setVisualSettings(updated);
+    saveVisualSettings(updated);
+  };
+
   const handleCreateRoom = () => {
     cleanupNetwork();
     setRemoteError('');
@@ -985,6 +1233,7 @@ function App() {
       const socket = io();
       socketRef.current = socket;
       socket.emit('create_room', { name });
+      socket.emit('sync_leaderboard', leaderboardRef.current);
 
       socket.on('room_created', (data) => {
         roomRef.current = data.room;
@@ -1013,10 +1262,13 @@ function App() {
           setOpponentName(oppName || 'Opponent');
           roomRef.current = room;
           setRemoteStatus('connected');
+          // Immediately exchange leaderboards upon peer connection!
+          client.sendLeaderboardSync(leaderboardRef.current);
           beginSession('remote');
         },
         onOpponentAction: (payload) => remoteHandlersRef.current.onOpponentAction(payload),
         onGameOver: (data) => remoteHandlersRef.current.onGameOver(data),
+        onLeaderboardSync: (store) => remoteHandlersRef.current.onLeaderboardSync(store),
         onOpponentDisconnected: () => remoteHandlersRef.current.onOpponentDisconnected(),
         onError: (msg) => {
           setRemoteError(msg);
@@ -1056,10 +1308,13 @@ function App() {
         roomRef.current = room;
         setIsConnecting(false);
         setRemoteStatus('connected');
+        // Immediately exchange leaderboards upon peer connection!
+        client.sendLeaderboardSync(leaderboardRef.current);
         beginSession('remote');
       },
       onOpponentAction: (payload) => remoteHandlersRef.current.onOpponentAction(payload),
       onGameOver: (data) => remoteHandlersRef.current.onGameOver(data),
+      onLeaderboardSync: (store) => remoteHandlersRef.current.onLeaderboardSync(store),
       onOpponentDisconnected: () => remoteHandlersRef.current.onOpponentDisconnected(),
       onError: (msg) => {
         setRemoteError(msg);
@@ -1088,6 +1343,7 @@ function App() {
       setOpponentName(data.opponentName || 'Opponent');
       roomRef.current = data.room;
       setRemoteStatus('connected');
+      socketRef.current?.emit('sync_leaderboard', leaderboardRef.current);
       beginSession('remote');
     });
 
@@ -1097,6 +1353,7 @@ function App() {
   const handleReturnToMenu = () => {
     clearInputTimers();
     soundEngine.stopBgm();
+    bgFxRef.current?.setDanger(false);
     cleanupNetwork();
     playerEngine.reset();
     cpuEngine.reset();
@@ -1108,10 +1365,6 @@ function App() {
     setGameMode('menu');
     setRemoteStatus('disconnected');
     setRematchState('idle');
-    if (!isLocalNetworkHost()) {
-      setLeaderboardData(loadLocalLeaderboard());
-    }
-    // Remove ?room= query param if present
     if (window.location.search.includes('room=')) {
       window.history.replaceState({}, '', window.location.pathname);
     }
@@ -1137,22 +1390,16 @@ function App() {
   };
 
   const handleResetLeaderboard = () => {
-    if (!window.confirm('리더보드 기록을 초기화할까요?')) return;
+    if (!window.confirm('저장된 모든 리더보드(1v1 · 40L · 마라톤 · VS AI)를 초기화할까요?')) return;
+    const empty = clearLeaderboardStore();
+    leaderboardRef.current = empty;
+    setLeaderboardStore(empty);
+
     if (networkBackend === 'socket') {
       const s = io({ reconnection: false, timeout: 1500 });
       s.on('connect', () => s.emit('reset_leaderboard'));
-      s.on('leaderboard_data', (data) => {
-        setLeaderboardData(data);
-        s.disconnect();
-      });
-      s.on('connect_error', () => {
-        clearLocalLeaderboard();
-        setLeaderboardData([]);
-        s.disconnect();
-      });
-    } else {
-      clearLocalLeaderboard();
-      setLeaderboardData([]);
+      s.on('leaderboard_store', () => s.disconnect());
+      s.on('connect_error', () => s.disconnect());
     }
   };
 
@@ -1179,15 +1426,22 @@ function App() {
       .catch(() => {});
   };
 
+  const renderModeIcon = () => {
+    if (gameMode === 'sprint') return <IconBolt size={14} />;
+    if (gameMode === 'marathon') return <IconInfinity size={14} />;
+    if (gameMode === 'remote') return <IconGlobe size={14} />;
+    return <IconBot size={14} />;
+  };
+
   const modeBadgeLabel =
     gameMode === 'sprint'
-      ? '⚡ 40L SPRINT'
+      ? '40L SPRINT'
       : gameMode === 'marathon'
-        ? '♾️ MARATHON'
+        ? 'MARATHON'
         : gameMode === 'ai'
-          ? `🤖 VS AI · ${AI_DIFFICULTIES[aiDifficulty].label.toUpperCase()}`
+          ? `VS AI · ${AI_DIFFICULTIES[aiDifficulty].label.toUpperCase()}`
           : gameMode === 'remote'
-            ? '🌐 ONLINE 1v1'
+            ? 'ONLINE 1v1'
             : 'NEON TETRIS';
 
   return (
@@ -1201,6 +1455,21 @@ function App() {
         }
       }}
     >
+      {/* INTERACTIVE CYBER BACKGROUND CANVAS */}
+      <BackgroundCanvas
+        ref={bgFxRef}
+        enabled={visualSettings.animatedBg}
+        level={isGameStarted ? playerEngine.level : 1}
+      />
+
+      {/* LEADERBOARD SYNC TOAST */}
+      {syncToast && (
+        <div className="sync-toast" role="status">
+          <IconSync size={14} />
+          <span>{syncToast}</span>
+        </div>
+      )}
+
       {/* START MENU OVERLAY */}
       {!isGameStarted && (
         <StartMenu
@@ -1218,8 +1487,7 @@ function App() {
           isConnecting={isConnecting}
           copiedCode={copiedCode}
           copiedLink={copiedLink}
-          leaderboardData={leaderboardData}
-          soloRecords={soloRecords}
+          leaderboardStore={leaderboardStore}
           onStartAI={() => beginSession('ai')}
           onStartSprint={() => beginSession('sprint')}
           onStartMarathon={() => beginSession('marathon')}
@@ -1235,13 +1503,16 @@ function App() {
         />
       )}
 
-      {/* TOP HUD BAR & ARENA (only rendered during active game so nothing bleeds blurred behind start menu) */}
+      {/* TOP HUD BAR & ARENA */}
       {isGameStarted && (
         <>
           <header className="game-header">
             <div className="header-left">
               <span className="header-brand">NEON TETRIS</span>
-              <span className="mode-pill">{modeBadgeLabel}</span>
+              <span className="mode-pill">
+                {renderModeIcon()}
+                <span>{modeBadgeLabel}</span>
+              </span>
             </div>
 
             <div className="header-timer">{formatTime(elapsedSec)}</div>
@@ -1252,26 +1523,31 @@ function App() {
                   type="button"
                   className="hud-btn"
                   tabIndex={-1}
+                  aria-label={isPaused ? '재개' : '일시정지'}
                   onClick={() => {
                     clearInputTimers();
                     setIsPaused((p) => !p);
                   }}
                 >
-                  {isPaused ? '▶ 재개' : '⏸ 메뉴'}
+                  {isPaused ? <IconPlay size={16} /> : <IconPause size={16} />}
+                  <span className="hud-btn-label">{isPaused ? '재개' : '메뉴'}</span>
                 </button>
               )}
               <button
                 type="button"
-                className="hud-btn"
+                className={`hud-btn ${audioSettings.muted ? 'muted' : ''}`}
                 tabIndex={-1}
+                aria-label={audioSettings.muted ? '음소거 해제' : '음소거'}
                 onClick={() => handleChangeAudio({ muted: !audioSettings.muted })}
               >
-                {audioSettings.muted ? '🔇 음소거' : '🔊 사운드'}
+                {audioSettings.muted ? <IconVolumeOff size={16} /> : <IconVolumeOn size={16} />}
+                <span className="hud-btn-label">{audioSettings.muted ? '음소거' : '사운드'}</span>
               </button>
               <button
                 type="button"
-                className="hud-btn"
+                className="hud-btn icon-only"
                 tabIndex={-1}
+                aria-label="설정"
                 onClick={() => {
                   clearInputTimers();
                   if (gameMode !== 'remote' && !isGameOver) {
@@ -1280,7 +1556,7 @@ function App() {
                   setIsSettingsOpen(true);
                 }}
               >
-                ⚙️
+                <IconSettings size={16} />
               </button>
             </div>
           </header>
@@ -1312,7 +1588,7 @@ function App() {
                         title:
                           gameMode === 'remote'
                             ? opponentName || 'OPP'
-                            : `AI·${AI_DIFFICULTIES[aiDifficulty].label}`,
+                            : AI_DIFFICULTIES[aiDifficulty].label.toUpperCase(),
                       }
                     : undefined
                 }
@@ -1324,7 +1600,11 @@ function App() {
                 <TetrisBoard
                   ref={cpuFxRef}
                   engine={cpuEngine}
-                  title={gameMode === 'remote' ? opponentName || 'OPPONENT' : `AI (${AI_DIFFICULTIES[aiDifficulty].label})`}
+                  title={
+                    gameMode === 'remote'
+                      ? opponentName || 'OPPONENT'
+                      : `AI (${AI_DIFFICULTIES[aiDifficulty].label})`
+                  }
                   subtitle={gameMode === 'remote' ? 'ONLINE' : 'BOT'}
                   isBattle={true}
                   elapsedSec={elapsedSec}
@@ -1407,9 +1687,11 @@ function App() {
           bindings={bindings}
           handling={handling}
           audio={audioSettings}
+          visual={visualSettings}
           onChangeBindings={handleChangeBindings}
           onChangeHandling={handleChangeHandling}
           onChangeAudio={handleChangeAudio}
+          onChangeVisual={handleChangeVisual}
           onClose={() => {
             setIsSettingsOpen(false);
             if (isGameStarted) setTimeout(() => appRef.current?.focus(), 0);
