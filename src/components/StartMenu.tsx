@@ -12,6 +12,7 @@ import {
   IconInfinity,
   IconLink,
   IconPlay,
+  IconRefresh,
   IconSettings,
   IconTrophy,
 } from './Icons';
@@ -28,6 +29,8 @@ interface StartMenuProps {
   onRoomCodeInputChange: (val: string) => void;
   availableRooms: Array<{ code: string; hostName: string }>;
   remoteError: string;
+  connectionStatusText?: string;
+  isReconnecting?: boolean;
   isConnecting: boolean;
   copiedCode: boolean;
   copiedLink: boolean;
@@ -39,6 +42,7 @@ interface StartMenuProps {
   onOpenJoin: () => void;
   onJoinRoomCode: (code: string) => void;
   onJoinSocketRoom: (code: string) => void;
+  onManualReconnect: () => void;
   onCopyCode: () => void;
   onCopyInviteLink: () => void;
   onBackFromLobby: () => void;
@@ -58,6 +62,8 @@ const StartMenu: React.FC<StartMenuProps> = ({
   onRoomCodeInputChange,
   availableRooms,
   remoteError,
+  connectionStatusText,
+  isReconnecting,
   isConnecting,
   copiedCode,
   copiedLink,
@@ -69,6 +75,7 @@ const StartMenu: React.FC<StartMenuProps> = ({
   onOpenJoin,
   onJoinRoomCode,
   onJoinSocketRoom,
+  onManualReconnect,
   onCopyCode,
   onCopyInviteLink,
   onBackFromLobby,
@@ -237,11 +244,15 @@ const StartMenu: React.FC<StartMenuProps> = ({
             <h3>방 생성됨 · 상대방 대기 중</h3>
             {remoteError ? (
               <p className="error-text">{remoteError}</p>
+            ) : isReconnecting ? (
+              <p className="reconnecting-text">
+                {connectionStatusText || '백그라운드 복귀 감지 · 같은 방 코드로 재연결 중...'}
+              </p>
             ) : (
               <p className="status-text">
                 {isConnecting
                   ? '방 코드를 발급하는 중...'
-                  : '상대방이 입장하면 게임이 시작되고 양쪽 리더보드가 자동 병합됩니다'}
+                  : '다른 앱에 링크를 공유하고 돌아와도 방이 자동 복구됩니다'}
               </p>
             )}
 
@@ -262,9 +273,17 @@ const StartMenu: React.FC<StartMenuProps> = ({
               </div>
             )}
 
-            <button type="button" className="btn-ghost" onClick={onBackFromLobby}>
-              ← 메뉴로 돌아가기
-            </button>
+            <div className="lobby-footer-actions">
+              {(remoteError || isReconnecting || roomCode) && networkBackend === 'p2p' && (
+                <button type="button" className="btn-ghost" onClick={onManualReconnect}>
+                  <IconRefresh size={15} />
+                  <span>연결 새로고침</span>
+                </button>
+              )}
+              <button type="button" className="btn-ghost" onClick={onBackFromLobby}>
+                ← 메뉴로 돌아가기
+              </button>
+            </div>
           </div>
         )}
 

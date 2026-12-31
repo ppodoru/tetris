@@ -137,6 +137,8 @@ function App() {
   const [roomCode, setRoomCode] = useState('');
   const [roomCodeInput, setRoomCodeInput] = useState(readInviteRoomFromUrl);
   const [isConnecting, setIsConnecting] = useState(false);
+  const [isReconnecting, setIsReconnecting] = useState(false);
+  const [connectionStatusText, setConnectionStatusText] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [rematchState, setRematchState] = useState<'idle' | 'waiting' | 'opponent_ready'>('idle');
@@ -267,6 +269,8 @@ function App() {
     roomRef.current = null;
     setRoomCode('');
     setIsConnecting(false);
+    setIsReconnecting(false);
+    setConnectionStatusText('');
     setCopiedCode(false);
     setCopiedLink(false);
   }, []);
@@ -342,11 +346,15 @@ function App() {
       match?: MatchRecord;
     }) => void;
     onLeaderboardSync: (store: LeaderboardStore) => void;
+    onConnectionStatus: (status: 'connecting' | 'ready' | 'reconnecting', msg?: string) => void;
+    onReconnected: () => void;
     onOpponentDisconnected: () => void;
   }>({
     onOpponentAction: () => {},
     onGameOver: () => {},
     onLeaderboardSync: () => {},
+    onConnectionStatus: () => {},
+    onReconnected: () => {},
     onOpponentDisconnected: () => {},
   });
 
@@ -580,6 +588,32 @@ function App() {
       mergeIncomingLeaderboard(incoming, true);
     };
 
+    const onConnectionStatus = (status: 'connecting' | 'ready' | 'reconnecting', msg?: string) => {
+      if (status === 'reconnecting') {
+        setIsReconnecting(true);
+        setConnectionStatusText(msg || '네트워크 재연결 중...');
+        setRemoteError('');
+      } else if (status === 'ready') {
+        setIsReconnecting(false);
+        setIsConnecting(false);
+        setConnectionStatusText('');
+        setRemoteError('');
+      } else {
+        setIsConnecting(true);
+        setConnectionStatusText(msg || '연결 중...');
+      }
+    };
+
+    const onReconnected = () => {
+      setIsReconnecting(false);
+      setRemoteError('');
+      setConnectionStatusText('');
+      showToast('네트워크 연결이 자동으로 복구되었습니다');
+      if (gameModeRef.current === 'remote') {
+        syncState();
+      }
+    };
+
     const onOpponentAction = (data: GameActionPayload) => {
       if (data.type === 'sync' && data.state) {
         cpuEngine.applyRemoteState(data.state);
@@ -610,6 +644,8 @@ function App() {
       onOpponentAction,
       onGameOver,
       onLeaderboardSync,
+      onConnectionStatus,
+      onReconnected,
       onOpponentDisconnected,
     };
 
@@ -618,6 +654,8 @@ function App() {
         onOpponentAction,
         onGameOver,
         onLeaderboardSync,
+        onConnectionStatus,
+        onReconnected,
         onOpponentDisconnected,
       });
     }
@@ -645,6 +683,8 @@ function App() {
     beginSession,
     forceRender,
     mergeIncomingLeaderboard,
+    showToast,
+    syncState,
   ]);
 
   // Countdown sequence (3 -> 2 -> 1 -> GO! -> play)
@@ -1269,10 +1309,13 @@ function App() {
         onOpponentAction: (payload) => remoteHandlersRef.current.onOpponentAction(payload),
         onGameOver: (data) => remoteHandlersRef.current.onGameOver(data),
         onLeaderboardSync: (store) => remoteHandlersRef.current.onLeaderboardSync(store),
+        onConnectionStatus: (st, msg) => remoteHandlersRef.current.onConnectionStatus(st, msg),
+        onReconnected: () => remoteHandlersRef.current.onReconnected(),
         onOpponentDisconnected: () => remoteHandlersRef.current.onOpponentDisconnected(),
         onError: (msg) => {
           setRemoteError(msg);
           setIsConnecting(false);
+          setIsReconnecting(false);
         },
       });
       p2pRef.current = client;
@@ -1315,10 +1358,13 @@ function App() {
       onOpponentAction: (payload) => remoteHandlersRef.current.onOpponentAction(payload),
       onGameOver: (data) => remoteHandlersRef.current.onGameOver(data),
       onLeaderboardSync: (store) => remoteHandlersRef.current.onLeaderboardSync(store),
+      onConnectionStatus: (st, msg) => remoteHandlersRef.current.onConnectionStatus(st, msg),
+      onReconnected: () => remoteHandlersRef.current.onReconnected(),
       onOpponentDisconnected: () => remoteHandlersRef.current.onOpponentDisconnected(),
       onError: (msg) => {
         setRemoteError(msg);
         setIsConnecting(false);
+        setIsReconnecting(false);
         setGameMode('menu');
       },
     });
@@ -1403,6 +1449,15 @@ function App() {
     }
   };
 
+  const handleManualReconnect = () => {
+    setRemoteError('');
+    if (p2pRef.current) {
+      p2pRef.current.manualReconnect();
+    } else if (lobbyView === 'create') {
+      handleCreateRoom();
+    }
+  };
+
   const handleCopyCode = () => {
     if (!roomCode) return;
     navigator.clipboard
@@ -1462,11 +1517,11 @@ function App() {
         level={isGameStarted ? playerEngine.level : 1}
       />
 
-      {/* LEADERBOARD SYNC TOAST */}
-      {syncToast && (
-        <div className="sync-toast" role="status">
-          <IconSync size={14} />
-          <span>{syncToast}</span>
+      {/* LEADERBOARD SYNC / RECONNECT TOAST */}
+      {(syncToast || (isGameStarted && isReconnecting)) && (
+        <div className={`sync-toast ${isGameStarted && isReconnecting && !syncToast ? 'warn' : ''}`} role="status">
+          <IconSync size={14} className={isReconnecting ? 'spin' : ''} />
+          <span>{syncToast || connectionStatusText || '네트워크 재연결 중...'}</span>
         </div>
       )}
 
@@ -1484,6 +1539,8 @@ function App() {
           onRoomCodeInputChange={setRoomCodeInput}
           availableRooms={availableRooms}
           remoteError={remoteError}
+          connectionStatusText={connectionStatusText}
+          isReconnecting={isReconnecting}
           isConnecting={isConnecting}
           copiedCode={copiedCode}
           copiedLink={copiedLink}
@@ -1495,6 +1552,7 @@ function App() {
           onOpenJoin={handleOpenJoin}
           onJoinRoomCode={handleJoinRoomCode}
           onJoinSocketRoom={handleJoinSocketRoom}
+          onManualReconnect={handleManualReconnect}
           onCopyCode={handleCopyCode}
           onCopyInviteLink={handleCopyInviteLink}
           onBackFromLobby={handleReturnToMenu}

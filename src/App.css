@@ -64,6 +64,39 @@
   animation: toastSlide 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.sync-toast.warn {
+  border-color: rgba(255, 190, 60, 0.65);
+  color: #ffe39e;
+}
+
+.spin {
+  animation: spinAnim 1s linear infinite;
+}
+
+@keyframes spinAnim {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.reconnecting-text {
+  margin: 0;
+  color: #ffd166;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.lobby-footer-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
 /* ================= TOP HUD HEADER ================= */
 .game-header {
   position: relative;
