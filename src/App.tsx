@@ -783,27 +783,66 @@ function App() {
     syncState,
   ]);
 
-  // Countdown sequence (3 -> 2 -> 1 -> GO! -> play)
+  // Precision countdown sequence (3 -> 2 -> 1 -> GO! -> play) anchored after first paint
+  // Prevents "3 -> 2" from feeling cut short while initial board/canvas/audio mount completes
   useEffect(() => {
-    if (!isGameStarted || countdown === null) return;
-    soundEngine.playCountdown(countdown === 0);
+    if (!isGameStarted || gameMode === 'tutorial') return;
 
-    const timer = window.setTimeout(
-      () => {
-        if (countdown > 0) {
-          setCountdown(countdown - 1);
-        } else {
-          setCountdown(null);
-          startTimeRef.current = performance.now();
-          soundEngine.startBgm();
-          syncState();
-        }
-      },
-      countdown === 0 ? 450 : 720
-    );
+    let cancelled = false;
+    let raf1 = 0;
+    let raf2 = 0;
+    const timers: number[] = [];
 
-    return () => window.clearTimeout(timer);
-  }, [isGameStarted, countdown, syncState]);
+    // Wait two animation frames so the board and "3" are actually painted on screen first
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        if (cancelled) return;
+        setCountdown(3);
+        soundEngine.playCountdown(false);
+
+        timers.push(
+          window.setTimeout(() => {
+            if (cancelled) return;
+            setCountdown(2);
+            soundEngine.playCountdown(false);
+          }, 1000)
+        );
+
+        timers.push(
+          window.setTimeout(() => {
+            if (cancelled) return;
+            setCountdown(1);
+            soundEngine.playCountdown(false);
+          }, 2000)
+        );
+
+        timers.push(
+          window.setTimeout(() => {
+            if (cancelled) return;
+            setCountdown(0);
+            soundEngine.playCountdown(true);
+          }, 3000)
+        );
+
+        timers.push(
+          window.setTimeout(() => {
+            if (cancelled) return;
+            setCountdown(null);
+            startTimeRef.current = performance.now();
+            soundEngine.startBgm();
+            syncState();
+          }, 3550)
+        );
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [isGameStarted, gameMode, sessionId, syncState]);
 
   const isSoloMode = gameMode === 'sprint' || gameMode === 'marathon' || gameMode === 'tutorial';
   const isOpponentDisconnected =
