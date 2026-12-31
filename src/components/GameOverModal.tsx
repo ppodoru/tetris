@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import type { TetrisEngine } from '../engine';
 import type { GameMode } from '../constants';
 import { formatTime } from '../storage';
-import { IconTrophy } from './Icons';
+import { IconRefresh, IconSwords, IconTrophy } from './Icons';
 
 interface GameOverModalProps {
   gameMode: GameMode;
@@ -15,6 +15,143 @@ interface GameOverModalProps {
   rematchState: 'idle' | 'waiting' | 'opponent_ready';
   onRestart: () => void;
   onReturnToMenu: () => void;
+}
+
+interface ConfettiPiece {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  w: number;
+  h: number;
+  rot: number;
+  vrot: number;
+  color: string;
+  alpha: number;
+}
+
+const CONFETTI_COLORS = ['#00e5ff', '#ffd600', '#ff3366', '#c048ff', '#00e676', '#ffffff'];
+
+const VictoryConfetti: React.FC = () => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let w = window.innerWidth;
+    let h = window.innerHeight;
+
+    const resize = () => {
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    // Initial celebratory burst from top-center + two side cannons
+    const pieces: ConfettiPiece[] = Array.from({ length: 95 }, (_, i) => {
+      const originX = i % 3 === 0 ? w * 0.5 : i % 3 === 1 ? w * 0.2 : w * 0.8;
+      const originY = i % 3 === 0 ? h * 0.26 : h * 0.45;
+      const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.9;
+      const speed = 4 + Math.random() * 9;
+      return {
+        x: originX,
+        y: originY,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 2,
+        w: 6 + Math.random() * 6,
+        h: 3 + Math.random() * 5,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.22,
+        color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+        alpha: 1,
+      };
+    });
+
+    let rafId = 0;
+    let last = performance.now();
+
+    const loop = (now: number) => {
+      const dt = Math.min(40, now - last) / 16;
+      last = now;
+      ctx.clearRect(0, 0, w, h);
+
+      let alive = 0;
+      for (const p of pieces) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 0.22 * dt; // gravity
+        p.vx *= Math.pow(0.985, dt);
+        p.rot += p.vrot * dt;
+        if (p.y > h * 0.78) {
+          p.alpha = Math.max(0, p.alpha - 0.025 * dt);
+        }
+        if (p.alpha <= 0 || p.y > h + 40) continue;
+        alive++;
+
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      }
+
+      if (alive > 0) {
+        rafId = requestAnimationFrame(loop);
+      }
+    };
+
+    rafId = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+    };
+  }, []);
+
+  return <canvas ref={canvasRef} className="confetti-canvas" aria-hidden="true" />;
+};
+
+function computeGrade(
+  gameMode: GameMode,
+  didWin: boolean,
+  pps: number,
+  apm: number,
+  elapsedSec: number,
+  score: number
+): { grade: string; tier: 's-plus' | 's' | 'a' | 'b' | 'c' } {
+  if (gameMode === 'sprint') {
+    if (!didWin) return { grade: 'C', tier: 'c' };
+    if (elapsedSec <= 45) return { grade: 'S+', tier: 's-plus' };
+    if (elapsedSec <= 65) return { grade: 'S', tier: 's' };
+    if (elapsedSec <= 95) return { grade: 'A', tier: 'a' };
+    if (elapsedSec <= 130) return { grade: 'B', tier: 'b' };
+    return { grade: 'C', tier: 'c' };
+  }
+
+  if (gameMode === 'marathon') {
+    if (score >= 80000) return { grade: 'S+', tier: 's-plus' };
+    if (score >= 45000) return { grade: 'S', tier: 's' };
+    if (score >= 22000) return { grade: 'A', tier: 'a' };
+    if (score >= 8000) return { grade: 'B', tier: 'b' };
+    return { grade: 'C', tier: 'c' };
+  }
+
+  // Battle rating (VS AI / Online 1v1)
+  const power = (didWin ? 35 : 0) + pps * 22 + apm * 1.1;
+  if (didWin && power >= 105) return { grade: 'S+', tier: 's-plus' };
+  if (power >= 78) return { grade: 'S', tier: 's' };
+  if (power >= 55) return { grade: 'A', tier: 'a' };
+  if (power >= 35) return { grade: 'B', tier: 'b' };
+  return { grade: 'C', tier: 'c' };
 }
 
 const GameOverModal: React.FC<GameOverModalProps> = ({
@@ -37,7 +174,7 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
 
   let headline = 'GAME OVER';
   let subline = '';
-  let statusClass = 'lose';
+  let statusClass: 'win' | 'lose' | 'neutral' = 'lose';
 
   if (gameMode === 'sprint') {
     if (isSprintClear) {
@@ -46,28 +183,76 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
       statusClass = 'win';
     } else {
       headline = 'TOP OUT';
-      subline = `${playerEngine.linesCleared} / 40 라인`;
+      subline = `${playerEngine.linesCleared} / 40 라인 달성`;
     }
   } else if (gameMode === 'marathon') {
-    headline = 'MARATHON FINISHED';
-    subline = `${playerEngine.score.toLocaleString()} PTS · LV.${playerEngine.level}`;
-    statusClass = 'neutral';
+    headline = 'MARATHON FINISH';
+    subline = `${playerEngine.score.toLocaleString()} PTS · LEVEL ${playerEngine.level}`;
+    statusClass = isNewRecord ? 'win' : 'neutral';
   } else if (isOpponentDisconnected) {
-    headline = 'VICTORY';
-    subline = '상대방이 나갔습니다';
+    headline = 'VICTORY!';
+    subline = '상대방 연결 종료로 승리했습니다';
     statusClass = 'win';
   } else if (didPlayerWin) {
     headline = 'VICTORY!';
-    subline = gameMode === 'remote' ? `${opponentName || '상대방'}에게 승리` : 'AI를 제압했습니다';
+    subline =
+      gameMode === 'remote'
+        ? `${opponentName || '상대방'}을(를) 제압했습니다`
+        : 'AI 배틀에서 승리했습니다';
     statusClass = 'win';
   } else {
     headline = 'DEFEAT';
-    subline = gameMode === 'remote' ? `${opponentName || '상대방'} 승리` : 'CPU 승리';
+    subline =
+      gameMode === 'remote' ? `${opponentName || '상대방'}의 승리` : 'AI가 먼저 승리했습니다';
     statusClass = 'lose';
   }
 
-  const pps = elapsedSec > 0.5 ? (playerEngine.piecesPlaced / elapsedSec).toFixed(2) : '0.00';
-  const apm = elapsedSec > 1 ? ((playerEngine.attackSent / elapsedSec) * 60).toFixed(1) : '0.0';
+  const ppsNum = elapsedSec > 0.5 ? playerEngine.piecesPlaced / elapsedSec : 0;
+  const apmNum = elapsedSec > 1 ? (playerEngine.attackSent / elapsedSec) * 60 : 0;
+  const pps = ppsNum.toFixed(2);
+  const apm = apmNum.toFixed(1);
+
+  const { grade, tier } = computeGrade(
+    gameMode,
+    didPlayerWin,
+    ppsNum,
+    apmNum,
+    elapsedSec,
+    playerEngine.score
+  );
+
+  // Build dynamic highlight awards for the match
+  const awards: Array<{ label: string; tone: 'gold' | 'cyan' | 'purple' | 'green' }> = [];
+  if (isNewRecord) awards.push({ label: 'NEW RECORD', tone: 'gold' });
+  if (playerEngine.perfectClears > 0) {
+    awards.push({ label: `PERFECT CLEAR ×${playerEngine.perfectClears}`, tone: 'gold' });
+  }
+  if (playerEngine.tSpins > 0) {
+    awards.push({ label: `T-SPIN ×${playerEngine.tSpins}`, tone: 'purple' });
+  }
+  if (playerEngine.tetrises > 0) {
+    awards.push({ label: `TETRIS ×${playerEngine.tetrises}`, tone: 'cyan' });
+  }
+  if (playerEngine.maxCombo >= 3) {
+    awards.push({ label: `${playerEngine.maxCombo} MAX COMBO`, tone: 'green' });
+  }
+  if (ppsNum >= 1.5) {
+    awards.push({ label: 'SPEEDSTER', tone: 'cyan' });
+  }
+  if (!isSolo && apmNum >= 35) {
+    awards.push({ label: 'HEAVY HITTER', tone: 'purple' });
+  }
+
+  // VS comparison ratios for battle modes
+  const calcRatio = (a: number, b: number) => {
+    const sum = a + b;
+    if (sum <= 0) return 50;
+    return Math.max(10, Math.min(90, Math.round((a / sum) * 100)));
+  };
+
+  const linesRatio = calcRatio(playerEngine.linesCleared, cpuEngine.linesCleared);
+  const atkRatio = calcRatio(playerEngine.attackSent, cpuEngine.attackSent);
+  const scoreRatio = calcRatio(playerEngine.score, cpuEngine.score);
 
   const restartLabel =
     gameMode === 'remote'
@@ -75,77 +260,146 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
         ? '상대방 수락 대기 중...'
         : rematchState === 'opponent_ready'
           ? '상대방 재대결 요청 수락!'
-          : '재대결 요청 (REMATCH)'
+          : '재대결 요청'
       : '다시 플레이';
 
+  const celebrate = statusClass === 'win';
+
   return (
-    <div className="modal-backdrop">
-      <div className="glass-modal gameover-modal">
-        {isNewRecord && (
-          <div className="new-record-badge">
-            <IconTrophy size={14} />
-            <span>NEW RECORD!</span>
+    <div className="modal-backdrop gameover-backdrop">
+      {celebrate && <VictoryConfetti />}
+
+      <div className={`glass-modal gameover-modal theme-${statusClass}`}>
+        {/* HERO BANNER WITH EMBLEM & RANK STAMP */}
+        <div className="result-hero">
+          <div className={`result-emblem ${statusClass}`}>
+            {celebrate ? <IconTrophy size={30} /> : <IconSwords size={28} />}
+          </div>
+
+          <div className="result-hero-text">
+            <h2 className={`result-title ${statusClass}`}>{headline}</h2>
+            <p className="result-subtitle">{subline}</p>
+          </div>
+
+          <div className={`grade-stamp tier-${tier}`} title="경기 퍼포먼스 등급">
+            <span className="grade-label">RANK</span>
+            <strong>{grade}</strong>
+          </div>
+        </div>
+
+        {/* ACHIEVEMENT AWARD CHIPS */}
+        {awards.length > 0 && (
+          <div className="awards-row">
+            {awards.slice(0, 4).map((a) => (
+              <span key={a.label} className={`award-chip ${a.tone}`}>
+                {a.label}
+              </span>
+            ))}
           </div>
         )}
-        <h2 className={`result-title ${statusClass}`}>{headline}</h2>
-        <p className="result-subtitle">{subline}</p>
 
-        <div className="result-stats-grid">
-          <div className="result-stat">
+        {/* CORE KPI STATS */}
+        <div className="result-kpi-strip">
+          <div className="kpi-box">
             <span>SCORE</span>
-            <strong>{playerEngine.score.toLocaleString()}</strong>
+            <strong className="accent">{playerEngine.score.toLocaleString()}</strong>
           </div>
-          <div className="result-stat">
+          <div className="kpi-box">
             <span>TIME</span>
             <strong>{formatTime(elapsedSec)}</strong>
           </div>
-          <div className="result-stat">
-            <span>LINES</span>
-            <strong>{playerEngine.linesCleared}</strong>
-          </div>
-          <div className="result-stat">
+          <div className="kpi-box">
             <span>PPS</span>
             <strong>{pps}</strong>
           </div>
-          {!isSolo && (
-            <div className="result-stat">
-              <span>APM / ATK</span>
-              <strong>
-                {apm} ({playerEngine.attackSent})
-              </strong>
-            </div>
-          )}
-          <div className="result-stat">
-            <span>MAX COMBO</span>
-            <strong>{playerEngine.maxCombo}</strong>
+          <div className="kpi-box">
+            <span>{isSolo ? 'LINES' : 'APM'}</span>
+            <strong>{isSolo ? playerEngine.linesCleared : apm}</strong>
           </div>
-          <div className="result-stat">
-            <span>TETRIS / T-SPIN</span>
-            <strong>
-              {playerEngine.tetrises} / {playerEngine.tSpins}
-            </strong>
-          </div>
-          {!isSolo && (
-            <div className="result-stat">
-              <span>{gameMode === 'remote' ? '상대 라인' : 'AI 라인'}</span>
-              <strong>{cpuEngine.linesCleared}</strong>
-            </div>
-          )}
         </div>
+
+        {/* 1v1 HEAD-TO-HEAD COMPARISON BARS */}
+        {!isSolo && (
+          <div className="vs-compare-card">
+            <div className="vs-compare-head">
+              <span className="vs-me">YOU</span>
+              <span className="vs-mid">MATCH STATS</span>
+              <span className="vs-opp">
+                {gameMode === 'remote' ? opponentName || 'OPPONENT' : 'CPU AI'}
+              </span>
+            </div>
+
+            <div className="vs-bar-row">
+              <div className="vs-bar-nums">
+                <strong>{playerEngine.linesCleared}</strong>
+                <span>LINES</span>
+                <strong>{cpuEngine.linesCleared}</strong>
+              </div>
+              <div className="vs-bar-track">
+                <div className="vs-bar-me" style={{ width: `${linesRatio}%` }} />
+              </div>
+            </div>
+
+            <div className="vs-bar-row">
+              <div className="vs-bar-nums">
+                <strong>{playerEngine.attackSent}</strong>
+                <span>ATTACK SENT</span>
+                <strong>{cpuEngine.attackSent}</strong>
+              </div>
+              <div className="vs-bar-track">
+                <div className="vs-bar-me" style={{ width: `${atkRatio}%` }} />
+              </div>
+            </div>
+
+            <div className="vs-bar-row">
+              <div className="vs-bar-nums">
+                <strong>{playerEngine.score.toLocaleString()}</strong>
+                <span>SCORE</span>
+                <strong>{cpuEngine.score.toLocaleString()}</strong>
+              </div>
+              <div className="vs-bar-track">
+                <div className="vs-bar-me" style={{ width: `${scoreRatio}%` }} />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SOLO EXTRA BREAKDOWN */}
+        {isSolo && (
+          <div className="solo-breakdown-row">
+            <div className="mini-stat-pill">
+              <span>MAX COMBO</span>
+              <strong>{playerEngine.maxCombo}</strong>
+            </div>
+            <div className="mini-stat-pill">
+              <span>TETRIS</span>
+              <strong>{playerEngine.tetrises}</strong>
+            </div>
+            <div className="mini-stat-pill">
+              <span>T-SPIN</span>
+              <strong>{playerEngine.tSpins}</strong>
+            </div>
+            <div className="mini-stat-pill">
+              <span>LEVEL</span>
+              <strong>LV.{playerEngine.level}</strong>
+            </div>
+          </div>
+        )}
 
         {rematchState === 'opponent_ready' && (
           <div className="rematch-notice">상대방이 재대결을 요청했습니다!</div>
         )}
 
-        <div className="modal-actions">
+        <div className="modal-actions result-actions">
           {!isOpponentDisconnected && (
             <button
               type="button"
-              className="btn-primary"
+              className="btn-primary lg"
               disabled={gameMode === 'remote' && rematchState === 'waiting'}
               onClick={onRestart}
             >
-              {restartLabel}
+              <IconRefresh size={16} />
+              <span>{restartLabel}</span>
             </button>
           )}
           <button type="button" className="btn-ghost" onClick={onReturnToMenu}>
