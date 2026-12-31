@@ -2289,6 +2289,97 @@ kbd {
   gap: 10px;
 }
 
+/* FIRST-TIME WELCOME NICKNAME MODAL */
+.welcome-name-modal {
+  max-width: 420px;
+  text-align: center;
+  align-items: center;
+  gap: 16px;
+  padding: 28px 26px 22px;
+  border-color: rgba(0, 229, 255, 0.42);
+  background:
+    radial-gradient(circle at 50% -20%, rgba(0, 229, 255, 0.2), transparent 58%),
+    rgba(11, 16, 33, 0.96);
+  animation: modalRise 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.welcome-emblem {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: rgba(0, 229, 255, 0.14);
+  border: 1.5px solid rgba(0, 229, 255, 0.55);
+  color: var(--accent-cyan);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 24px rgba(0, 229, 255, 0.28);
+}
+
+.welcome-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.welcome-kicker {
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: var(--accent-cyan);
+}
+
+.welcome-copy h2 {
+  margin: 0;
+  font-size: 1.45rem;
+  color: #fff;
+}
+
+.welcome-copy p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.welcome-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.welcome-name-input {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 11px;
+  border: 1.5px solid rgba(0, 229, 255, 0.45);
+  background: rgba(5, 8, 18, 0.88);
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.welcome-name-input::placeholder {
+  color: rgba(147, 161, 194, 0.65);
+  font-weight: 600;
+}
+
+.btn-mini-link {
+  background: transparent;
+  border: none;
+  padding: 4px 8px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.btn-mini-link:hover {
+  color: #fff;
+}
+
 /* ================= VICTORY / GAMEOVER CEREMONY MODAL ================= */
 .gameover-backdrop {
   overflow: hidden;

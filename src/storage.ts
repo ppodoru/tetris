@@ -8,6 +8,7 @@ import {
 const BINDINGS_KEY = 'tetrisBindings';
 const HANDLING_KEY = 'tetrisHandling';
 const PLAYER_NAME_KEY = 'tetrisPlayerName';
+const PLAYER_NAME_CONFIRMED_KEY = 'tetrisPlayerNameConfirmed';
 const VISUAL_SETTINGS_KEY = 'tetrisVisualSettings';
 
 export interface VisualSettings {
@@ -44,9 +45,41 @@ export function loadPlayerName(): string {
 export function savePlayerName(name: string) {
   try {
     localStorage.setItem(PLAYER_NAME_KEY, name);
+    if (name.trim() && !/^Player\d{4}$/.test(name.trim())) {
+      localStorage.setItem(PLAYER_NAME_CONFIRMED_KEY, '1');
+    }
   } catch {
     // ignore
   }
+}
+
+export function needsPlayerNameSetup(): boolean {
+  try {
+    if (localStorage.getItem(PLAYER_NAME_CONFIRMED_KEY) === '1') {
+      return false;
+    }
+    const saved = localStorage.getItem(PLAYER_NAME_KEY)?.trim() || '';
+    // If user already customized a non-default name earlier, respect it without prompting
+    if (saved && !/^Player\d{4}$/.test(saved)) {
+      localStorage.setItem(PLAYER_NAME_CONFIRMED_KEY, '1');
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function confirmPlayerName(name: string): string {
+  const clean = name.trim().slice(0, 12);
+  const finalName = clean || loadPlayerName();
+  try {
+    localStorage.setItem(PLAYER_NAME_KEY, finalName);
+    localStorage.setItem(PLAYER_NAME_CONFIRMED_KEY, '1');
+  } catch {
+    // ignore
+  }
+  return finalName;
 }
 
 export function loadBindings(): KeyBindings {

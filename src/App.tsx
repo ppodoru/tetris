@@ -9,6 +9,7 @@ import StartMenu from './components/StartMenu';
 import SettingsModal from './components/SettingsModal';
 import GameOverModal from './components/GameOverModal';
 import PauseModal from './components/PauseModal';
+import WelcomeNameModal from './components/WelcomeNameModal';
 import { AttackGuideModal, TutorialClearOverlay, TutorialTopBar } from './components/TutorialGuide';
 import {
   IconBolt,
@@ -55,6 +56,7 @@ import {
   markTutorialStepCompleted,
 } from './tutorial';
 import {
+  confirmPlayerName,
   formatTime,
   getKeyDisplayName,
   isLocalNetworkHost,
@@ -62,6 +64,7 @@ import {
   loadHandling,
   loadPlayerName,
   loadVisualSettings,
+  needsPlayerNameSetup,
   saveBindings,
   saveHandling,
   savePlayerName,
@@ -114,6 +117,7 @@ function App() {
 
   // Player & unified leaderboard store
   const [playerName, setPlayerName] = useState(loadPlayerName);
+  const [showNamePrompt, setShowNamePrompt] = useState<boolean>(needsPlayerNameSetup);
   const [leaderboardStore, setLeaderboardStore] = useState<LeaderboardStore>(() =>
     loadLeaderboardStore(loadPlayerName())
   );
@@ -1914,6 +1918,23 @@ function App() {
                 }
               : undefined
           }
+        />
+      )}
+
+      {/* FIRST-TIME PLAYER NICKNAME PROMPT */}
+      {!isGameStarted && showNamePrompt && (
+        <WelcomeNameModal
+          defaultName={playerName}
+          onConfirm={(chosen) => {
+            const finalName = confirmPlayerName(chosen);
+            setPlayerName(finalName);
+            setShowNamePrompt(false);
+          }}
+          onSkip={() => {
+            const finalName = confirmPlayerName(playerName);
+            setPlayerName(finalName);
+            setShowNamePrompt(false);
+          }}
         />
       )}
 
