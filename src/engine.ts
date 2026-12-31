@@ -243,8 +243,9 @@ export class TetrisEngine {
 
   private getSpawnPosition(type: PieceType): { x: number; y: number } {
     const shape = SHAPES[type][0];
-    const x = Math.floor(COLS / 2) - Math.floor(shape[0].length / 2);
-    // Spawn slightly higher for I-piece since row 0 is empty in spawn matrix
+    // Tetris Guideline / TETR.IO standard: left-biased center (I:3, O:4, J/L/S/T/Z:3 on 10-wide board)
+    const x = Math.floor((COLS - shape[0].length) / 2);
+    // Spawn I at y=-1 so its active row (row 1) starts at row 0; others start at row 0
     const y = type === 'I' ? -1 : 0;
     return { x, y };
   }
@@ -265,10 +266,14 @@ export class TetrisEngine {
       shape: SHAPES[type][0],
     };
 
-    // If blocked at spawn, try nudging up 1 row (buffer grace) before triggering game over
+    // If blocked at spawn, try nudging up into the hidden buffer zone (up to 2 rows) like TETR.IO
     if (this.checkCollision(this.currentPiece.x, this.currentPiece.y, this.currentPiece.shape)) {
       if (!this.checkCollision(this.currentPiece.x, this.currentPiece.y - 1, this.currentPiece.shape)) {
         this.currentPiece.y -= 1;
+      } else if (
+        !this.checkCollision(this.currentPiece.x, this.currentPiece.y - 2, this.currentPiece.shape)
+      ) {
+        this.currentPiece.y -= 2;
       } else {
         this.triggerGameOver();
         return;
