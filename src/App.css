@@ -2651,6 +2651,106 @@ kbd {
   color: #fff;
 }
 
+/* RESULT MODAL MINI LEADERBOARD */
+.result-lb-card {
+  background: rgba(6, 10, 22, 0.72);
+  border: 1px solid rgba(130, 170, 245, 0.2);
+  border-radius: 13px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.result-lb-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.result-lb-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 1.2px;
+  color: #dce6ff;
+}
+
+.my-rank-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 229, 255, 0.16);
+  border: 1px solid rgba(0, 229, 255, 0.42);
+  color: var(--accent-cyan);
+}
+
+.result-lb-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.result-lb-row {
+  display: grid;
+  grid-template-columns: 22px 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 0.8rem;
+}
+
+.result-lb-row.is-me {
+  background: rgba(0, 229, 255, 0.14);
+  border: 1px solid rgba(0, 229, 255, 0.32);
+}
+
+.rank-medal.sm {
+  width: 19px;
+  height: 19px;
+  font-size: 0.66rem;
+}
+
+.rank-medal.plain {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-muted);
+}
+
+.result-lb-name {
+  font-weight: 700;
+  color: #fff;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result-lb-primary {
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  color: var(--accent-cyan);
+  font-weight: 800;
+  font-size: 0.78rem;
+}
+
+.result-lb-secondary {
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.result-lb-ellipsis {
+  text-align: center;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  line-height: 1;
+}
+
 .result-actions {
   margin-top: 2px;
 }

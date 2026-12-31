@@ -1887,7 +1887,9 @@ function App() {
           gameMode={gameMode}
           playerEngine={playerEngine}
           cpuEngine={cpuEngine}
+          playerName={playerName}
           opponentName={opponentName}
+          leaderboardStore={leaderboardStore}
           isOpponentDisconnected={isOpponentDisconnected}
           elapsedSec={elapsedSec}
           isNewRecord={isNewRecord}

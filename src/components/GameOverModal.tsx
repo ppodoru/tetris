@@ -1,6 +1,13 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import type { TetrisEngine } from '../engine';
-import type { GameMode } from '../constants';
+import { AI_DIFFICULTIES, type GameMode } from '../constants';
+import {
+  computeAIRankings,
+  computeBattleRankings,
+  computeMarathonRankings,
+  computeSprintRankings,
+  type LeaderboardStore,
+} from '../leaderboard';
 import { formatTime } from '../storage';
 import { IconRefresh, IconSwords, IconTrophy } from './Icons';
 
@@ -8,7 +15,9 @@ interface GameOverModalProps {
   gameMode: GameMode;
   playerEngine: TetrisEngine;
   cpuEngine: TetrisEngine;
+  playerName: string;
   opponentName: string;
+  leaderboardStore: LeaderboardStore;
   isOpponentDisconnected: boolean;
   elapsedSec: number;
   isNewRecord: boolean;
@@ -158,7 +167,9 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
   gameMode,
   playerEngine,
   cpuEngine,
+  playerName,
   opponentName,
+  leaderboardStore,
   isOpponentDisconnected,
   elapsedSec,
   isNewRecord,
@@ -264,6 +275,62 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
       : '다시 플레이';
 
   const celebrate = statusClass === 'win';
+  const cleanName = (playerName || 'Player').trim();
+
+  // Build compact mode-matched leaderboard rows (Top 3 + player's own rank if outside top 3)
+  const miniBoard = useMemo(() => {
+    type Row = { rank: number; name: string; primary: string; secondary: string; isMe: boolean };
+    let title = 'LEADERBOARD';
+    let rows: Row[] = [];
+
+    if (gameMode === 'remote') {
+      title = '1v1 ELO RANKING';
+      rows = computeBattleRankings(leaderboardStore).map((e, i) => ({
+        rank: i + 1,
+        name: e.name,
+        primary: `${e.rating} ELO`,
+        secondary: `${e.wins}W-${e.losses}L`,
+        isMe: e.name === cleanName,
+      }));
+    } else if (gameMode === 'sprint') {
+      title = '40L SPRINT RANKING';
+      rows = computeSprintRankings(leaderboardStore).map((e, i) => ({
+        rank: i + 1,
+        name: e.name,
+        primary: formatTime(e.bestSprintSec),
+        secondary: `${e.sprintPps.toFixed(2)} PPS`,
+        isMe: e.name === cleanName,
+      }));
+    } else if (gameMode === 'marathon') {
+      title = 'MARATHON RANKING';
+      rows = computeMarathonRankings(leaderboardStore).map((e, i) => ({
+        rank: i + 1,
+        name: e.name,
+        primary: e.bestScore.toLocaleString(),
+        secondary: `LV.${e.level}`,
+        isMe: e.name === cleanName,
+      }));
+    } else if (gameMode === 'ai') {
+      title = 'VS AI RANKING';
+      rows = computeAIRankings(leaderboardStore).map((e, i) => ({
+        rank: i + 1,
+        name: e.name,
+        primary: AI_DIFFICULTIES[e.bestDifficulty].label.toUpperCase(),
+        secondary: `${e.aiWins}승 · ${e.bestApm.toFixed(1)} APM`,
+        isMe: e.name === cleanName,
+      }));
+    }
+
+    const myRow = rows.find((r) => r.isMe) ?? null;
+    const display = rows.slice(0, 3);
+    let showEllipsis = false;
+    if (myRow && myRow.rank > 3) {
+      if (myRow.rank > 4) showEllipsis = true;
+      display.push(myRow);
+    }
+
+    return { title, display, showEllipsis, myRank: myRow?.rank ?? null };
+  }, [gameMode, leaderboardStore, cleanName]);
 
   return (
     <div className="modal-backdrop gameover-backdrop">
@@ -382,6 +449,50 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
             <div className="mini-stat-pill">
               <span>LEVEL</span>
               <strong>LV.{playerEngine.level}</strong>
+            </div>
+          </div>
+        )}
+
+        {/* MODE-MATCHED MINI LEADERBOARD */}
+        {miniBoard.display.length > 0 && (
+          <div className="result-lb-card">
+            <div className="result-lb-head">
+              <div className="result-lb-title">
+                <IconTrophy size={14} className="lb-title-icon" />
+                <span>{miniBoard.title}</span>
+              </div>
+              {miniBoard.myRank !== null && (
+                <span className="my-rank-pill">내 순위 #{miniBoard.myRank}</span>
+              )}
+            </div>
+            <div className="result-lb-rows">
+              {miniBoard.display.map((row, idx) => {
+                const needsEllipsis =
+                  miniBoard.showEllipsis && idx === miniBoard.display.length - 1;
+                return (
+                  <React.Fragment key={row.name}>
+                    {needsEllipsis && <div className="result-lb-ellipsis">•••</div>}
+                    <div className={`result-lb-row ${row.isMe ? 'is-me' : ''}`}>
+                      <span
+                        className={`rank-medal sm ${
+                          row.rank === 1
+                            ? 'gold'
+                            : row.rank === 2
+                              ? 'silver'
+                              : row.rank === 3
+                                ? 'bronze'
+                                : 'plain'
+                        }`}
+                      >
+                        {row.rank}
+                      </span>
+                      <span className="result-lb-name">{row.name}</span>
+                      <strong className="result-lb-primary">{row.primary}</strong>
+                      <span className="result-lb-secondary">{row.secondary}</span>
+                    </div>
+                  </React.Fragment>
+                );
+              })}
             </div>
           </div>
         )}
