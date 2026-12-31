@@ -47,7 +47,6 @@ interface StartMenuProps {
   onCopyInviteLink: () => void;
   onBackFromLobby: () => void;
   onOpenSettings: () => void;
-  onResetLeaderboard: () => void;
 }
 
 const StartMenu: React.FC<StartMenuProps> = ({
@@ -80,7 +79,6 @@ const StartMenu: React.FC<StartMenuProps> = ({
   onCopyInviteLink,
   onBackFromLobby,
   onOpenSettings,
-  onResetLeaderboard,
 }) => {
   const [mobileTab, setMobileTab] = useState<'play' | 'rank'>('play');
   const mySolo = leaderboardStore.solo[playerName.trim()];
@@ -243,7 +241,6 @@ const StartMenu: React.FC<StartMenuProps> = ({
               <LeaderboardPanel
                 store={leaderboardStore}
                 playerName={playerName.trim()}
-                onReset={onResetLeaderboard}
               />
             </div>
           </div>

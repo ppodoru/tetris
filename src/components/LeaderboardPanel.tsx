@@ -25,13 +25,11 @@ type LeaderboardTab = 'battle' | 'sprint' | 'marathon' | 'ai' | 'history';
 interface LeaderboardPanelProps {
   store: LeaderboardStore;
   playerName: string;
-  onReset: () => void;
 }
 
 const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
   store,
   playerName,
-  onReset,
 }) => {
   const [tab, setTab] = useState<LeaderboardTab>('battle');
 
@@ -42,12 +40,6 @@ const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
   const recentMatches = useMemo(() => getRecentMatches(store, 20), [store]);
   const totalPlayers = useMemo(() => countTotalUniquePlayers(store), [store]);
   const totalMatches = Object.keys(store.matches).length;
-  const hasAnyData =
-    totalPlayers > 0 ||
-    totalMatches > 0 ||
-    sprintList.length > 0 ||
-    marathonList.length > 0 ||
-    aiList.length > 0;
 
   const renderRankBadge = (rank: number) => {
     if (rank === 1) return <span className="rank-medal gold">1</span>;
@@ -66,15 +58,6 @@ const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
             {totalPlayers}명 · {totalMatches}매치
           </span>
         </div>
-        <button
-          type="button"
-          className="btn-mini-ghost"
-          onClick={onReset}
-          disabled={!hasAnyData}
-          title={hasAnyData ? '저장된 리더보드 기록 초기화' : '초기화할 기록이 없습니다'}
-        >
-          초기화
-        </button>
       </div>
 
       {/* Mode Tabs */}

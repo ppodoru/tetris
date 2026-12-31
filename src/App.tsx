@@ -1557,7 +1557,6 @@ function App() {
           onCopyInviteLink={handleCopyInviteLink}
           onBackFromLobby={handleReturnToMenu}
           onOpenSettings={() => setIsSettingsOpen(true)}
-          onResetLeaderboard={handleResetLeaderboard}
         />
       )}
 
@@ -1750,6 +1749,7 @@ function App() {
           onChangeHandling={handleChangeHandling}
           onChangeAudio={handleChangeAudio}
           onChangeVisual={handleChangeVisual}
+          onResetLeaderboard={handleResetLeaderboard}
           onClose={() => {
             setIsSettingsOpen(false);
             if (isGameStarted) setTimeout(() => appRef.current?.focus(), 0);

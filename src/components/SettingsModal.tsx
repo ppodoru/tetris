@@ -19,6 +19,7 @@ interface SettingsModalProps {
   onChangeHandling: (next: HandlingSettings) => void;
   onChangeAudio: (next: Partial<AudioSettings>) => void;
   onChangeVisual: (next: Partial<VisualSettings>) => void;
+  onResetLeaderboard: () => void;
   onClose: () => void;
 }
 
@@ -43,6 +44,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   onChangeHandling,
   onChangeAudio,
   onChangeVisual,
+  onResetLeaderboard,
   onClose,
 }) => {
   const [tab, setTab] = useState<'controls' | 'handling' | 'audio'>('controls');
@@ -249,7 +251,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               />
             </label>
 
-            <div className="settings-footer-actions">
+            <div className="settings-footer-actions split">
+              <button
+                type="button"
+                className="btn-danger sm"
+                onClick={onResetLeaderboard}
+              >
+                리더보드 기록 초기화
+              </button>
               <button
                 type="button"
                 className="btn-ghost"

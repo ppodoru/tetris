@@ -1736,9 +1736,20 @@ kbd {
 .settings-footer-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
   margin-top: auto;
   padding-top: 6px;
   flex-shrink: 0;
+}
+
+.settings-footer-actions.split {
+  justify-content: space-between;
+}
+
+.btn-danger.sm {
+  padding: 8px 12px;
+  font-size: 0.8rem;
 }
 
 .modal-actions {
