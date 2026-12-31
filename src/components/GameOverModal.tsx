@@ -3,8 +3,10 @@ import type { TetrisEngine } from '../engine';
 import {
   AI_DIFFICULTIES,
   TSPIN_FREE_RULES,
+  TSPIN_RUSH_MODES,
   type GameMode,
   type TSpinFreeRule,
+  type TSpinRushDifficulty,
 } from '../constants';
 import {
   computeAIRankings,
@@ -31,6 +33,7 @@ interface GameOverModalProps {
   rematchState: 'idle' | 'waiting' | 'opponent_ready';
   rushSolved?: number;
   rushMistakes?: number;
+  rushDifficulty?: TSpinRushDifficulty;
   freeTspins?: number;
   freeTspinRule?: TSpinFreeRule;
   shortcutsEnabled?: boolean;
@@ -147,7 +150,8 @@ function computeGrade(
   pps: number,
   apm: number,
   elapsedSec: number,
-  score: number
+  score: number,
+  rushDifficulty: TSpinRushDifficulty = 'beginner'
 ): { grade: string; tier: 's-plus' | 's' | 'a' | 'b' | 'c' } {
   if (gameMode === 'sprint') {
     if (!didWin) return { grade: 'C', tier: 'c' };
@@ -160,10 +164,11 @@ function computeGrade(
 
   if (gameMode === 'tspin-rush') {
     if (!didWin) return { grade: 'C', tier: 'c' };
-    if (elapsedSec <= 26) return { grade: 'S+', tier: 's-plus' };
-    if (elapsedSec <= 38) return { grade: 'S', tier: 's' };
-    if (elapsedSec <= 55) return { grade: 'A', tier: 'a' };
-    if (elapsedSec <= 80) return { grade: 'B', tier: 'b' };
+    const mult = rushDifficulty === 'beginner' ? 1 : 1.55;
+    if (elapsedSec <= 26 * mult) return { grade: 'S+', tier: 's-plus' };
+    if (elapsedSec <= 38 * mult) return { grade: 'S', tier: 's' };
+    if (elapsedSec <= 55 * mult) return { grade: 'A', tier: 'a' };
+    if (elapsedSec <= 80 * mult) return { grade: 'B', tier: 'b' };
     return { grade: 'C', tier: 'c' };
   }
 
@@ -206,6 +211,7 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
   rematchState,
   rushSolved = 0,
   rushMistakes = 0,
+  rushDifficulty = 'beginner',
   freeTspins = 0,
   freeTspinRule = 'count10',
   shortcutsEnabled = true,
@@ -268,13 +274,14 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
       subline = `${playerEngine.linesCleared} / 40 라인 달성`;
     }
   } else if (gameMode === 'tspin-rush') {
+    const rushInfo = TSPIN_RUSH_MODES[rushDifficulty];
     if (isGoalClear) {
-      headline = 'T-SPIN RUSH CLEAR!';
-      subline = `10문제 완주 ${formatTime(elapsedSec)} · 실수 ${rushMistakes}회`;
+      headline = `${rushInfo.title} CLEAR!`;
+      subline = `${rushInfo.target}문제 완주 ${formatTime(elapsedSec)} · 실수 ${rushMistakes}회`;
       statusClass = 'win';
     } else {
       headline = 'RUSH FAILED';
-      subline = `${rushSolved} / 10 문제 해결`;
+      subline = `${rushSolved} / ${rushInfo.target} 문제 해결`;
     }
   } else if (gameMode === 'tspin-free') {
     const ruleInfo = TSPIN_FREE_RULES[freeTspinRule];
@@ -319,7 +326,8 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
     ppsNum,
     apmNum,
     elapsedSec,
-    playerEngine.score
+    playerEngine.score,
+    rushDifficulty
   );
 
   // Build dynamic highlight awards for the match
@@ -392,8 +400,9 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
         isMe: e.name === cleanName,
       }));
     } else if (gameMode === 'tspin-rush') {
-      title = 'T-SPIN 10 RUSH RANKING';
-      rows = computeTSpinRushRankings(leaderboardStore).map((e, i) => ({
+      const rushInfo = TSPIN_RUSH_MODES[rushDifficulty];
+      title = `${rushInfo.title} RANKING`;
+      rows = computeTSpinRushRankings(leaderboardStore, rushDifficulty).map((e, i) => ({
         rank: i + 1,
         name: e.name,
         primary: formatTime(e.bestSec),
@@ -439,7 +448,7 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
     }
 
     return { title, display, showEllipsis, myRank: myRow?.rank ?? null };
-  }, [gameMode, leaderboardStore, cleanName, freeTspinRule]);
+  }, [gameMode, leaderboardStore, cleanName, freeTspinRule, rushDifficulty]);
 
   return (
     <div className="modal-backdrop gameover-backdrop">

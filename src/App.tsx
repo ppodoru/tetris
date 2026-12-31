@@ -34,7 +34,7 @@ import {
   COLORS,
   SPRINT_TARGET_LINES,
   TSPIN_FREE_RULES,
-  TSPIN_RUSH_TARGET,
+  TSPIN_RUSH_MODES,
   getGravityMs,
   type AIDifficulty,
   type AudioSettings,
@@ -42,6 +42,7 @@ import {
   type HandlingSettings,
   type KeyBindings,
   type TSpinFreeRule,
+  type TSpinRushDifficulty,
 } from './constants';
 import { TetrisP2PClient, type GameActionPayload } from './p2p';
 import { soundEngine } from './sound';
@@ -213,16 +214,18 @@ function App() {
     (scenario?: DrillScenario, resetStreak?: boolean, overrideFilter?: DrillFilter) => void
   >(() => {});
 
-  // T-Spin 10 Rush & Free-Build T-Spin Challenge (10회 / 20PT / 40ATK) state
+  // T-Spin Rush (초급/중급/고급) & Free-Build Challenge (10회/20PT/40ATK) state
   const [rushSolved, setRushSolved] = useState(0);
   const [rushMistakes, setRushMistakes] = useState(0);
   const [rushScenario, setRushScenario] = useState<DrillScenario | null>(null);
+  const [tspinRushDiff, setTspinRushDiff] = useState<TSpinRushDifficulty>('beginner');
   const [freeTspins, setFreeTspins] = useState(0);
   const [tspinFreeRule, setTspinFreeRule] = useState<TSpinFreeRule>('count10');
   const rushSolvedRef = useRef(0);
   const rushMistakesRef = useRef(0);
   const rushPenaltySecRef = useRef(0);
   const rushScenarioRef = useRef<DrillScenario | null>(null);
+  const tspinRushDiffRef = useRef<TSpinRushDifficulty>('beginner');
   const rushBusyRef = useRef(false);
   const rushTimerRef = useRef<number | null>(null);
   const freeTspinsRef = useRef(0);
@@ -331,6 +334,10 @@ function App() {
   useEffect(() => {
     drillOutcomeRef.current = drillOutcome;
   }, [drillOutcome]);
+
+  useEffect(() => {
+    tspinRushDiffRef.current = tspinRushDiff;
+  }, [tspinRushDiff]);
 
   useEffect(() => {
     tspinFreeRuleRef.current = tspinFreeRule;
@@ -503,7 +510,7 @@ function App() {
       setFreeTspins(0);
 
       if (mode === 'tspin-rush') {
-        const first = generateRushWaveScenario(0);
+        const first = generateRushWaveScenario(0, undefined, tspinRushDiffRef.current);
         rushScenarioRef.current = first;
         setRushScenario(first);
         playerEngine.loadScenario({
@@ -878,16 +885,19 @@ function App() {
           }
         }
 
-        // T-Spin 10 Rush: rapid 10-stage escalating puzzle time attack
+        // T-Spin Rush: beginner (10) / intermediate (10) / advanced empty-board 7-Bag builds (5)
         if (gameModeRef.current === 'tspin-rush' && !rushBusyRef.current) {
           const scenario = rushScenarioRef.current;
           if (scenario) {
             if (scenario.checkComplete(playerEngine, evt)) {
+              const diff = tspinRushDiffRef.current;
+              const rushInfo = TSPIN_RUSH_MODES[diff];
+              const target = rushInfo.target;
               const nextSolved = rushSolvedRef.current + 1;
               rushSolvedRef.current = nextSolved;
               setRushSolved(nextSolved);
 
-              if (nextSolved >= TSPIN_RUSH_TARGET) {
+              if (nextSolved >= target) {
                 playerEngine.markVictory();
                 soundEngine.stopBgm();
                 soundEngine.playVictory();
@@ -901,7 +911,8 @@ function App() {
                     leaderboardRef.current,
                     playerNameRef.current || 'Player',
                     finalSec,
-                    rushMistakesRef.current
+                    rushMistakesRef.current,
+                    diff
                   );
                   leaderboardRef.current = updated;
                   setLeaderboardStore(updated);
@@ -909,15 +920,19 @@ function App() {
                   if (nr) pushSoloSyncToServer(updated);
                 }
               } else {
-                const rem = TSPIN_RUSH_TARGET - nextSolved;
-                if (nextSolved === 3) {
+                const rem = target - nextSolved;
+                if (diff === 'beginner' && nextSolved === 3) {
                   playerFxRef.current?.triggerMilestone('WAVE 2!', 'ROOF SETUPS · 7 LEFT', '#c048ff');
                   soundEngine.playMilestone(2);
-                } else if (nextSolved === 7) {
+                } else if (diff !== 'advanced' && nextSolved === 7) {
                   playerFxRef.current?.triggerMilestone('FINAL 3!', 'PRO FINALE!', '#ffd600');
                   soundEngine.playMilestone(3);
                   soundEngine.setBgmLevel(10);
-                } else if (rem <= 3) {
+                } else if (diff === 'advanced' && rem === 2) {
+                  playerFxRef.current?.triggerMilestone('FINAL 2!', '7-BAG FINALE!', '#ffd600');
+                  soundEngine.playMilestone(3);
+                  soundEngine.setBgmLevel(10);
+                } else if (rem <= (target <= 5 ? 2 : 3)) {
                   soundEngine.playFinalTick(rem);
                 }
 
@@ -928,7 +943,12 @@ function App() {
                   rushTimerRef.current = null;
                   rushBusyRef.current = false;
                   if (gameModeRef.current !== 'tspin-rush' || playerEngine.isVictory) return;
-                  const nextSc = generateRushWaveScenario(nextSolved, scenario.category);
+                  const nextSc = generateRushWaveScenario(
+                    nextSolved,
+                    scenario.category,
+                    diff,
+                    scenario.variantKey
+                  );
                   rushScenarioRef.current = nextSc;
                   setRushScenario(nextSc);
                   playerEngine.loadScenario({
@@ -2447,13 +2467,14 @@ function App() {
     tutorialTrack === 'advanced' ? ADVANCED_TUTORIAL_STEPS : BASIC_TUTORIAL_STEPS;
   const activeTutorialStep = activeTrackSteps[tutorialStepIdx] ?? activeTrackSteps[0];
 
+  const rushModeInfo = TSPIN_RUSH_MODES[tspinRushDiff];
   const freeRuleInfo = TSPIN_FREE_RULES[tspinFreeRule];
 
   const modeBadgeLabel =
     gameMode === 'sprint'
       ? '40L SPRINT'
       : gameMode === 'tspin-rush'
-        ? `T-SPIN RUSH ${rushSolved}/${TSPIN_RUSH_TARGET}`
+        ? `${rushModeInfo.title} ${rushSolved}/${rushModeInfo.target}`
         : gameMode === 'tspin-free'
           ? `${freeRuleInfo.title} · ${freeTspins}/${freeRuleInfo.target}`
           : gameMode === 'marathon'
@@ -2501,6 +2522,8 @@ function App() {
           onPlayerNameChange={handlePlayerNameChange}
           aiDifficulty={aiDifficulty}
           onSelectDifficulty={setAiDifficulty}
+          tspinRushDiff={tspinRushDiff}
+          onSelectTSpinRushDiff={setTspinRushDiff}
           tspinFreeRule={tspinFreeRule}
           onSelectTSpinFreeRule={setTspinFreeRule}
           lobbyView={lobbyView}
@@ -2697,7 +2720,7 @@ function App() {
                       ? drillScenario?.badge || 'DRILL'
                       : activeTutorialStep.badge
                     : gameMode === 'tspin-rush'
-                      ? `WAVE ${rushSolved < 3 ? 1 : rushSolved < 7 ? 2 : 3} · ${rushScenario?.badge || 'RUSH'}${rushMistakes > 0 ? ` · MISS ${rushMistakes}` : ''}`
+                      ? `${rushModeInfo.shortLabel} · ${rushScenario?.badge || 'RUSH'}${rushMistakes > 0 ? ` · MISS ${rushMistakes}` : ''}`
                       : gameMode === 'tspin-free'
                         ? freeRuleInfo.summary
                         : gameMode === 'sprint'
@@ -2711,9 +2734,9 @@ function App() {
                   gameMode === 'tspin-rush'
                     ? {
                         current: rushSolved,
-                        target: TSPIN_RUSH_TARGET,
-                        unitLabel: 'PUZZLES LEFT',
-                        finalLabel: 'FINAL 3!',
+                        target: rushModeInfo.target,
+                        unitLabel: rushModeInfo.unitLabel,
+                        finalLabel: rushModeInfo.finalLabel,
                         accent: 'purple',
                       }
                     : gameMode === 'tspin-free'
@@ -2915,6 +2938,7 @@ function App() {
           rematchState={rematchState}
           rushSolved={rushSolved}
           rushMistakes={rushMistakes}
+          rushDifficulty={tspinRushDiff}
           freeTspins={freeTspins}
           freeTspinRule={tspinFreeRule}
           shortcutsEnabled={!isSettingsOpen && !isAttackGuideOpen}

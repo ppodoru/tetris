@@ -1675,6 +1675,22 @@ kbd {
 .arcade-tile.tspin-rush {
   background: linear-gradient(145deg, rgba(255, 51, 128, 0.16), rgba(11, 18, 38, 0.88));
   border: 1px solid rgba(255, 85, 150, 0.36);
+  cursor: pointer;
+}
+
+.tile-rule-pills.rush .tile-rule-pill {
+  border-color: rgba(255, 85, 150, 0.28);
+}
+
+.tile-rule-pills.rush .tile-rule-pill:hover {
+  border-color: rgba(255, 110, 175, 0.72);
+}
+
+.tile-rule-pills.rush .tile-rule-pill.active {
+  background: rgba(255, 51, 128, 0.28);
+  border-color: #ff6fa8;
+  color: #ffd6e8;
+  box-shadow: 0 0 10px rgba(255, 51, 128, 0.3);
 }
 
 .arcade-tile.tspin-free {
@@ -1905,6 +1921,11 @@ kbd {
 
 .lb-sub-tabs.quad {
   grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+}
+
+.lb-sub-tabs.six {
+  grid-template-columns: repeat(3, 1fr);
   gap: 3px;
 }
 
@@ -2836,8 +2857,8 @@ kbd {
 
 .drill-filter-row {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 5px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
 }
 
 .drill-filter-chip {

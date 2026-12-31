@@ -1,4 +1,4 @@
-import { COLS, ROWS, type PieceType } from './constants';
+import { COLS, ROWS, type PieceType, type TSpinRushDifficulty } from './constants';
 import type { ClearEvent, Piece, TetrisEngine } from './engine';
 
 const TUTORIAL_PROGRESS_KEY = 'tetrisTutorialCompletedSteps';
@@ -63,15 +63,16 @@ export type DrillCategory =
   | 'b2b-chain'
   | 'tst'
   | 'setup-tst'
-  | 'opening-tsd';
+  | 'opening-tsd'
+  | 'full-build';
 
-export type DrillFilter = 'all' | 'basics' | 'setup' | 'pro';
+export type DrillFilter = 'all' | 'basics' | 'setup' | 'pro' | 'build';
 
 export const DRILL_FILTERS: Array<{ id: DrillFilter; label: string; categories: DrillCategory[] }> =
   [
     {
       id: 'all',
-      label: '전체 (14종)',
+      label: '전체',
       categories: [
         'tsd-cw',
         'tsd-ccw',
@@ -87,11 +88,12 @@ export const DRILL_FILTERS: Array<{ id: DrillFilter; label: string; categories: 
         'tst',
         'setup-tst',
         'opening-tsd',
+        'full-build',
       ],
     },
     {
       id: 'basics',
-      label: 'TSD·Mini·Hold',
+      label: '기본·Mini',
       categories: ['tsd-cw', 'tsd-ccw', 'hold-tsd', 'tspin-single', 'tspin-mini'],
     },
     {
@@ -101,14 +103,20 @@ export const DRILL_FILTERS: Array<{ id: DrillFilter; label: string; categories: 
     },
     {
       id: 'pro',
-      label: 'TST·B2B·오프닝',
+      label: 'TST·B2B',
       categories: ['tst', 'setup-tst', 'b2b-chain', 'opening-tsd'],
+    },
+    {
+      id: 'build',
+      label: '빈보드 빌드',
+      categories: ['full-build'],
     },
   ];
 
 export interface DrillScenario {
   uid: number;
   category: DrillCategory;
+  variantKey?: string;
   badge: string;
   title: string;
   subtitle: string;
@@ -1350,11 +1358,776 @@ export function generateDrillScenario(
   return createDrillScenarioBySpec(category);
 }
 
-// Escalating 3-wave scenario generator for T-Spin 10 Rush time attack (stages 0..9)
+// Empty-board 7-Bag full-build T-Spin Double openings (4 classic archetypes x L/R mirror = 8 builds!)
+interface FullBuildStepSpec {
+  piece: PieceType;
+  rotations: number[];
+  minCol: number;
+  rotTitle: string;
+  dropTitle: string;
+  preferCCW?: boolean;
+  cells: TargetCell[];
+}
+
+interface FullBuildOpeningSpec {
+  key: string;
+  badge: string;
+  title: string;
+  subtitle: string;
+  tsdCx: number;
+  spinDir: 'cw' | 'ccw';
+  steps: FullBuildStepSpec[];
+}
+
+export const FULL_BUILD_OPENINGS: FullBuildOpeningSpec[] = [
+  // 1A. TKI-3 Flat Top (Left Roof -> CW TSD at cx=4)
+  {
+    key: 'tki3-cw',
+    badge: '빌드 · TKI-3 ↻',
+    title: 'TKI-3 풀 빌드 (좌측 ↻)',
+    subtitle: '빈 보드에서 I→L→O→Z→S→J→T 순서로 7수 TSD 완성!',
+    tsdCx: 4,
+    spinDir: 'cw',
+    steps: [
+      {
+        piece: 'I',
+        rotations: [0, 2],
+        minCol: 0,
+        rotTitle: '[1/7] I를 가로로!',
+        dropTitle: '[1/7] 왼쪽 바닥에 I 깔기!',
+        cells: [
+          { x: 0, y: 19 },
+          { x: 1, y: 19 },
+          { x: 2, y: 19 },
+          { x: 3, y: 19 },
+        ],
+      },
+      {
+        piece: 'L',
+        rotations: [0],
+        minCol: 5,
+        rotTitle: '[2/7] L을 기본(──┘) 모양으로!',
+        dropTitle: '[2/7] 1칸 비우고 L 바닥 배치!',
+        cells: [
+          { x: 7, y: 18 },
+          { x: 5, y: 19 },
+          { x: 6, y: 19 },
+          { x: 7, y: 19 },
+        ],
+      },
+      {
+        piece: 'O',
+        rotations: [0, 1, 2, 3],
+        minCol: 8,
+        rotTitle: '[3/7] O 이동',
+        dropTitle: '[3/7] 오른쪽 벽에 O 붙이기!',
+        cells: [
+          { x: 8, y: 18 },
+          { x: 9, y: 18 },
+          { x: 8, y: 19 },
+          { x: 9, y: 19 },
+        ],
+      },
+      {
+        piece: 'Z',
+        rotations: [1, 3],
+        minCol: 6,
+        rotTitle: '[4/7] Z를 세로로 회전!',
+        dropTitle: '[4/7] L 위 빈칸에 Z 세우기!',
+        cells: [
+          { x: 7, y: 16 },
+          { x: 6, y: 17 },
+          { x: 7, y: 17 },
+          { x: 6, y: 18 },
+        ],
+      },
+      {
+        piece: 'S',
+        rotations: [0, 2],
+        minCol: 1,
+        rotTitle: '[5/7] S를 가로로!',
+        dropTitle: '[5/7] S로 T-Spin 지붕 덮기!',
+        cells: [
+          { x: 2, y: 17 },
+          { x: 3, y: 17 },
+          { x: 1, y: 18 },
+          { x: 2, y: 18 },
+        ],
+      },
+      {
+        piece: 'J',
+        rotations: [1],
+        minCol: 0,
+        rotTitle: '[6/7] J를 세로(┌)로 1번 회전!',
+        dropTitle: '[6/7] 왼쪽 벽에 J 기둥 세우기!',
+        cells: [
+          { x: 0, y: 16 },
+          { x: 1, y: 16 },
+          { x: 0, y: 17 },
+          { x: 0, y: 18 },
+        ],
+      },
+    ],
+  },
+  // 1B. TKI-3 Mirror (Right Roof -> CCW TSD at cx=5)
+  {
+    key: 'tki3-ccw',
+    badge: '빌드 · TKI-3 ↺',
+    title: 'TKI-3 풀 빌드 (우측 ↺)',
+    subtitle: '빈 보드에서 I→J→O→S→Z→L→T 순서로 7수 반시계 TSD!',
+    tsdCx: 5,
+    spinDir: 'ccw',
+    steps: [
+      {
+        piece: 'I',
+        rotations: [0, 2],
+        minCol: 6,
+        rotTitle: '[1/7] I를 가로로!',
+        dropTitle: '[1/7] 오른쪽 바닥에 I 깔기!',
+        cells: [
+          { x: 6, y: 19 },
+          { x: 7, y: 19 },
+          { x: 8, y: 19 },
+          { x: 9, y: 19 },
+        ],
+      },
+      {
+        piece: 'J',
+        rotations: [0],
+        minCol: 2,
+        rotTitle: '[2/7] J를 기본(└──) 모양으로!',
+        dropTitle: '[2/7] 1칸 비우고 J 바닥 배치!',
+        cells: [
+          { x: 2, y: 18 },
+          { x: 2, y: 19 },
+          { x: 3, y: 19 },
+          { x: 4, y: 19 },
+        ],
+      },
+      {
+        piece: 'O',
+        rotations: [0, 1, 2, 3],
+        minCol: 0,
+        rotTitle: '[3/7] O 이동',
+        dropTitle: '[3/7] 왼쪽 벽에 O 붙이기!',
+        cells: [
+          { x: 0, y: 18 },
+          { x: 1, y: 18 },
+          { x: 0, y: 19 },
+          { x: 1, y: 19 },
+        ],
+      },
+      {
+        piece: 'S',
+        rotations: [1, 3],
+        minCol: 2,
+        rotTitle: '[4/7] S를 세로로 회전!',
+        dropTitle: '[4/7] J 위 빈칸에 S 세우기!',
+        cells: [
+          { x: 2, y: 16 },
+          { x: 2, y: 17 },
+          { x: 3, y: 17 },
+          { x: 3, y: 18 },
+        ],
+      },
+      {
+        piece: 'Z',
+        rotations: [0, 2],
+        minCol: 6,
+        rotTitle: '[5/7] Z를 가로로!',
+        dropTitle: '[5/7] Z로 오른쪽 지붕 덮기!',
+        cells: [
+          { x: 6, y: 17 },
+          { x: 7, y: 17 },
+          { x: 7, y: 18 },
+          { x: 8, y: 18 },
+        ],
+      },
+      {
+        piece: 'L',
+        rotations: [3],
+        minCol: 8,
+        rotTitle: '[6/7] L을 세로(┐)로 반시계 회전!',
+        dropTitle: '[6/7] 오른쪽 벽에 L 기둥 세우기!',
+        preferCCW: true,
+        cells: [
+          { x: 8, y: 16 },
+          { x: 9, y: 16 },
+          { x: 9, y: 17 },
+          { x: 9, y: 18 },
+        ],
+      },
+    ],
+  },
+  // 2A. O-Roof Donation Full Build (Left Roof by O -> CW TSD at cx=4)
+  {
+    key: 'oroof-cw',
+    badge: '빌드 · O지붕 ↻',
+    title: 'O-지붕 풀 빌드 (좌측 ↻)',
+    subtitle: '빈 보드에서 I→J→L→S→Z→O(지붕)→T 순서로 7수 TSD!',
+    tsdCx: 4,
+    spinDir: 'cw',
+    steps: [
+      {
+        piece: 'I',
+        rotations: [0, 2],
+        minCol: 0,
+        rotTitle: '[1/7] I를 가로로!',
+        dropTitle: '[1/7] 왼쪽 바닥에 I 깔기!',
+        cells: [
+          { x: 0, y: 19 },
+          { x: 1, y: 19 },
+          { x: 2, y: 19 },
+          { x: 3, y: 19 },
+        ],
+      },
+      {
+        piece: 'J',
+        rotations: [0],
+        minCol: 0,
+        rotTitle: '[2/7] J를 기본 모양으로!',
+        dropTitle: '[2/7] I 위 왼쪽에 J 올리기!',
+        cells: [
+          { x: 0, y: 17 },
+          { x: 0, y: 18 },
+          { x: 1, y: 18 },
+          { x: 2, y: 18 },
+        ],
+      },
+      {
+        piece: 'L',
+        rotations: [0],
+        minCol: 7,
+        rotTitle: '[3/7] L을 기본 모양으로!',
+        dropTitle: '[3/7] 오른쪽 벽 바닥에 L 배치!',
+        cells: [
+          { x: 9, y: 18 },
+          { x: 7, y: 19 },
+          { x: 8, y: 19 },
+          { x: 9, y: 19 },
+        ],
+      },
+      {
+        piece: 'S',
+        rotations: [0, 2],
+        minCol: 5,
+        rotTitle: '[4/7] S를 가로로!',
+        dropTitle: '[4/7] 1칸 비우고 L에 걸쳐 S 배치!',
+        cells: [
+          { x: 6, y: 18 },
+          { x: 7, y: 18 },
+          { x: 5, y: 19 },
+          { x: 6, y: 19 },
+        ],
+      },
+      {
+        piece: 'Z',
+        rotations: [1, 3],
+        minCol: 8,
+        rotTitle: '[5/7] Z를 세로로 회전!',
+        dropTitle: '[5/7] 오른쪽 빈칸에 Z 세우기!',
+        cells: [
+          { x: 9, y: 16 },
+          { x: 8, y: 17 },
+          { x: 9, y: 17 },
+          { x: 8, y: 18 },
+        ],
+      },
+      {
+        piece: 'O',
+        rotations: [0, 1, 2, 3],
+        minCol: 2,
+        rotTitle: '[6/7] O 이동',
+        dropTitle: '[6/7] J 끝에 O 걸쳐 지붕 완성!',
+        cells: [
+          { x: 2, y: 16 },
+          { x: 3, y: 16 },
+          { x: 2, y: 17 },
+          { x: 3, y: 17 },
+        ],
+      },
+    ],
+  },
+  // 2B. O-Roof Donation Mirror (Right Roof by O -> CCW TSD at cx=5)
+  {
+    key: 'oroof-ccw',
+    badge: '빌드 · O지붕 ↺',
+    title: 'O-지붕 풀 빌드 (우측 ↺)',
+    subtitle: '빈 보드에서 I→L→J→Z→S→O(지붕)→T 순서로 7수 반시계 TSD!',
+    tsdCx: 5,
+    spinDir: 'ccw',
+    steps: [
+      {
+        piece: 'I',
+        rotations: [0, 2],
+        minCol: 6,
+        rotTitle: '[1/7] I를 가로로!',
+        dropTitle: '[1/7] 오른쪽 바닥에 I 깔기!',
+        cells: [
+          { x: 6, y: 19 },
+          { x: 7, y: 19 },
+          { x: 8, y: 19 },
+          { x: 9, y: 19 },
+        ],
+      },
+      {
+        piece: 'L',
+        rotations: [0],
+        minCol: 7,
+        rotTitle: '[2/7] L을 기본 모양으로!',
+        dropTitle: '[2/7] I 위 오른쪽에 L 올리기!',
+        cells: [
+          { x: 9, y: 17 },
+          { x: 7, y: 18 },
+          { x: 8, y: 18 },
+          { x: 9, y: 18 },
+        ],
+      },
+      {
+        piece: 'J',
+        rotations: [0],
+        minCol: 0,
+        rotTitle: '[3/7] J를 기본 모양으로!',
+        dropTitle: '[3/7] 왼쪽 벽 바닥에 J 배치!',
+        cells: [
+          { x: 0, y: 18 },
+          { x: 0, y: 19 },
+          { x: 1, y: 19 },
+          { x: 2, y: 19 },
+        ],
+      },
+      {
+        piece: 'Z',
+        rotations: [0, 2],
+        minCol: 2,
+        rotTitle: '[4/7] Z를 가로로!',
+        dropTitle: '[4/7] 1칸 비우고 J에 걸쳐 Z 배치!',
+        cells: [
+          { x: 2, y: 18 },
+          { x: 3, y: 18 },
+          { x: 3, y: 19 },
+          { x: 4, y: 19 },
+        ],
+      },
+      {
+        piece: 'S',
+        rotations: [1, 3],
+        minCol: 0,
+        rotTitle: '[5/7] S를 세로로 회전!',
+        dropTitle: '[5/7] 왼쪽 빈칸에 S 세우기!',
+        cells: [
+          { x: 0, y: 16 },
+          { x: 0, y: 17 },
+          { x: 1, y: 17 },
+          { x: 1, y: 18 },
+        ],
+      },
+      {
+        piece: 'O',
+        rotations: [0, 1, 2, 3],
+        minCol: 6,
+        rotTitle: '[6/7] O 이동',
+        dropTitle: '[6/7] L 끝에 O 걸쳐 오른쪽 지붕 완성!',
+        cells: [
+          { x: 6, y: 16 },
+          { x: 7, y: 16 },
+          { x: 6, y: 17 },
+          { x: 7, y: 17 },
+        ],
+      },
+    ],
+  },
+  // 3A. MKO Stack (J-Start -> Right Roof by Z -> CCW TSD at cx=3)
+  {
+    key: 'mko-ccw',
+    badge: '빌드 · MKO ↺',
+    title: 'MKO 풀 빌드 (좌홈 ↺)',
+    subtitle: '빈 보드에서 J→I→O→Z→S→L→T 순서로 7수 반시계 TSD!',
+    tsdCx: 3,
+    spinDir: 'ccw',
+    steps: [
+      {
+        piece: 'J',
+        rotations: [0],
+        minCol: 0,
+        rotTitle: '[1/7] J를 기본 모양으로!',
+        dropTitle: '[1/7] 왼쪽 바닥에 J 배치!',
+        cells: [
+          { x: 0, y: 18 },
+          { x: 0, y: 19 },
+          { x: 1, y: 19 },
+          { x: 2, y: 19 },
+        ],
+      },
+      {
+        piece: 'I',
+        rotations: [0, 2],
+        minCol: 4,
+        rotTitle: '[2/7] I를 가로로!',
+        dropTitle: '[2/7] 1칸 비우고 중앙 바닥에 I!',
+        cells: [
+          { x: 4, y: 19 },
+          { x: 5, y: 19 },
+          { x: 6, y: 19 },
+          { x: 7, y: 19 },
+        ],
+      },
+      {
+        piece: 'O',
+        rotations: [0, 1, 2, 3],
+        minCol: 8,
+        rotTitle: '[3/7] O 이동',
+        dropTitle: '[3/7] 오른쪽 벽에 O 붙이기!',
+        cells: [
+          { x: 8, y: 18 },
+          { x: 9, y: 18 },
+          { x: 8, y: 19 },
+          { x: 9, y: 19 },
+        ],
+      },
+      {
+        piece: 'Z',
+        rotations: [0, 2],
+        minCol: 4,
+        rotTitle: '[4/7] Z를 가로로!',
+        dropTitle: '[4/7] Z로 오른쪽 지붕 덮기!',
+        cells: [
+          { x: 4, y: 17 },
+          { x: 5, y: 17 },
+          { x: 5, y: 18 },
+          { x: 6, y: 18 },
+        ],
+      },
+      {
+        piece: 'S',
+        rotations: [1, 3],
+        minCol: 6,
+        rotTitle: '[5/7] S를 세로로 회전!',
+        dropTitle: '[5/7] O 옆 빈칸에 S 세우기!',
+        cells: [
+          { x: 6, y: 16 },
+          { x: 6, y: 17 },
+          { x: 7, y: 17 },
+          { x: 7, y: 18 },
+        ],
+      },
+      {
+        piece: 'L',
+        rotations: [3],
+        minCol: 0,
+        rotTitle: '[6/7] L을 세로(┐)로 반시계 회전!',
+        dropTitle: '[6/7] J 위 왼쪽 빈칸에 L 세우기!',
+        preferCCW: true,
+        cells: [
+          { x: 0, y: 16 },
+          { x: 1, y: 16 },
+          { x: 1, y: 17 },
+          { x: 1, y: 18 },
+        ],
+      },
+    ],
+  },
+  // 3B. MKO Stack Mirror (L-Start -> Left Roof by S -> CW TSD at cx=6)
+  {
+    key: 'mko-cw',
+    badge: '빌드 · MKO ↻',
+    title: 'MKO 풀 빌드 (우홈 ↻)',
+    subtitle: '빈 보드에서 L→I→O→S→Z→J→T 순서로 7수 시계 TSD!',
+    tsdCx: 6,
+    spinDir: 'cw',
+    steps: [
+      {
+        piece: 'L',
+        rotations: [0],
+        minCol: 7,
+        rotTitle: '[1/7] L을 기본 모양으로!',
+        dropTitle: '[1/7] 오른쪽 바닥에 L 배치!',
+        cells: [
+          { x: 9, y: 18 },
+          { x: 7, y: 19 },
+          { x: 8, y: 19 },
+          { x: 9, y: 19 },
+        ],
+      },
+      {
+        piece: 'I',
+        rotations: [0, 2],
+        minCol: 2,
+        rotTitle: '[2/7] I를 가로로!',
+        dropTitle: '[2/7] 1칸 비우고 중앙 바닥에 I!',
+        cells: [
+          { x: 2, y: 19 },
+          { x: 3, y: 19 },
+          { x: 4, y: 19 },
+          { x: 5, y: 19 },
+        ],
+      },
+      {
+        piece: 'O',
+        rotations: [0, 1, 2, 3],
+        minCol: 0,
+        rotTitle: '[3/7] O 이동',
+        dropTitle: '[3/7] 왼쪽 벽에 O 붙이기!',
+        cells: [
+          { x: 0, y: 18 },
+          { x: 1, y: 18 },
+          { x: 0, y: 19 },
+          { x: 1, y: 19 },
+        ],
+      },
+      {
+        piece: 'S',
+        rotations: [0, 2],
+        minCol: 3,
+        rotTitle: '[4/7] S를 가로로!',
+        dropTitle: '[4/7] S로 왼쪽 지붕 덮기!',
+        cells: [
+          { x: 4, y: 17 },
+          { x: 5, y: 17 },
+          { x: 3, y: 18 },
+          { x: 4, y: 18 },
+        ],
+      },
+      {
+        piece: 'Z',
+        rotations: [1, 3],
+        minCol: 2,
+        rotTitle: '[5/7] Z를 세로로 회전!',
+        dropTitle: '[5/7] O 옆 빈칸에 Z 세우기!',
+        cells: [
+          { x: 3, y: 16 },
+          { x: 2, y: 17 },
+          { x: 3, y: 17 },
+          { x: 2, y: 18 },
+        ],
+      },
+      {
+        piece: 'J',
+        rotations: [1],
+        minCol: 8,
+        rotTitle: '[6/7] J를 세로(┌)로 1번 회전!',
+        dropTitle: '[6/7] L 위 오른쪽 빈칸에 J 세우기!',
+        cells: [
+          { x: 8, y: 16 },
+          { x: 9, y: 16 },
+          { x: 8, y: 17 },
+          { x: 8, y: 18 },
+        ],
+      },
+    ],
+  },
+  // 4A. O-Corner Side Build (O-Start -> CW TSD at cx=6)
+  {
+    key: 'ocorner-cw',
+    badge: '빌드 · O스타트 ↻',
+    title: 'O-스타트 풀 빌드 (우홈 ↻)',
+    subtitle: 'O가 먼저 나올 때! O→I→L→J→S→Z→T 7수 시계 TSD!',
+    tsdCx: 6,
+    spinDir: 'cw',
+    steps: [
+      {
+        piece: 'O',
+        rotations: [0, 1, 2, 3],
+        minCol: 0,
+        rotTitle: '[1/7] O 이동',
+        dropTitle: '[1/7] 왼쪽 벽에 O 배치!',
+        cells: [
+          { x: 0, y: 18 },
+          { x: 1, y: 18 },
+          { x: 0, y: 19 },
+          { x: 1, y: 19 },
+        ],
+      },
+      {
+        piece: 'I',
+        rotations: [0, 2],
+        minCol: 2,
+        rotTitle: '[2/7] I를 가로로!',
+        dropTitle: '[2/7] O 옆 바닥에 I 깔기!',
+        cells: [
+          { x: 2, y: 19 },
+          { x: 3, y: 19 },
+          { x: 4, y: 19 },
+          { x: 5, y: 19 },
+        ],
+      },
+      {
+        piece: 'L',
+        rotations: [0],
+        minCol: 7,
+        rotTitle: '[3/7] L을 기본 모양으로!',
+        dropTitle: '[3/7] 1칸 비우고 오른쪽 벽에 L!',
+        cells: [
+          { x: 9, y: 18 },
+          { x: 7, y: 19 },
+          { x: 8, y: 19 },
+          { x: 9, y: 19 },
+        ],
+      },
+      {
+        piece: 'J',
+        rotations: [1],
+        minCol: 8,
+        rotTitle: '[4/7] J를 세로(┌)로 회전!',
+        dropTitle: '[4/7] L 위 빈칸에 J 세우기!',
+        cells: [
+          { x: 8, y: 16 },
+          { x: 9, y: 16 },
+          { x: 8, y: 17 },
+          { x: 8, y: 18 },
+        ],
+      },
+      {
+        piece: 'S',
+        rotations: [0, 2],
+        minCol: 3,
+        rotTitle: '[5/7] S를 가로로!',
+        dropTitle: '[5/7] S로 왼쪽 지붕 덮기!',
+        cells: [
+          { x: 4, y: 17 },
+          { x: 5, y: 17 },
+          { x: 3, y: 18 },
+          { x: 4, y: 18 },
+        ],
+      },
+      {
+        piece: 'Z',
+        rotations: [1, 3],
+        minCol: 2,
+        rotTitle: '[6/7] Z를 세로로 회전!',
+        dropTitle: '[6/7] O 옆 빈칸에 Z 채우기!',
+        cells: [
+          { x: 3, y: 16 },
+          { x: 2, y: 17 },
+          { x: 3, y: 17 },
+          { x: 2, y: 18 },
+        ],
+      },
+    ],
+  },
+  // 4B. O-Corner Side Build Mirror (O-Start -> CCW TSD at cx=3)
+  {
+    key: 'ocorner-ccw',
+    badge: '빌드 · O스타트 ↺',
+    title: 'O-스타트 풀 빌드 (좌홈 ↺)',
+    subtitle: 'O가 먼저 나올 때! O→I→J→L→Z→S→T 7수 반시계 TSD!',
+    tsdCx: 3,
+    spinDir: 'ccw',
+    steps: [
+      {
+        piece: 'O',
+        rotations: [0, 1, 2, 3],
+        minCol: 8,
+        rotTitle: '[1/7] O 이동',
+        dropTitle: '[1/7] 오른쪽 벽에 O 배치!',
+        cells: [
+          { x: 8, y: 18 },
+          { x: 9, y: 18 },
+          { x: 8, y: 19 },
+          { x: 9, y: 19 },
+        ],
+      },
+      {
+        piece: 'I',
+        rotations: [0, 2],
+        minCol: 4,
+        rotTitle: '[2/7] I를 가로로!',
+        dropTitle: '[2/7] O 옆 바닥에 I 깔기!',
+        cells: [
+          { x: 4, y: 19 },
+          { x: 5, y: 19 },
+          { x: 6, y: 19 },
+          { x: 7, y: 19 },
+        ],
+      },
+      {
+        piece: 'J',
+        rotations: [0],
+        minCol: 0,
+        rotTitle: '[3/7] J를 기본 모양으로!',
+        dropTitle: '[3/7] 1칸 비우고 왼쪽 벽에 J!',
+        cells: [
+          { x: 0, y: 18 },
+          { x: 0, y: 19 },
+          { x: 1, y: 19 },
+          { x: 2, y: 19 },
+        ],
+      },
+      {
+        piece: 'L',
+        rotations: [3],
+        minCol: 0,
+        rotTitle: '[4/7] L을 세로(┐)로 반시계 회전!',
+        dropTitle: '[4/7] J 위 빈칸에 L 세우기!',
+        preferCCW: true,
+        cells: [
+          { x: 0, y: 16 },
+          { x: 1, y: 16 },
+          { x: 1, y: 17 },
+          { x: 1, y: 18 },
+        ],
+      },
+      {
+        piece: 'Z',
+        rotations: [0, 2],
+        minCol: 4,
+        rotTitle: '[5/7] Z를 가로로!',
+        dropTitle: '[5/7] Z로 오른쪽 지붕 덮기!',
+        cells: [
+          { x: 4, y: 17 },
+          { x: 5, y: 17 },
+          { x: 5, y: 18 },
+          { x: 6, y: 18 },
+        ],
+      },
+      {
+        piece: 'S',
+        rotations: [1, 3],
+        minCol: 6,
+        rotTitle: '[6/7] S를 세로로 회전!',
+        dropTitle: '[6/7] O 옆 빈칸에 S 채우기!',
+        cells: [
+          { x: 6, y: 16 },
+          { x: 6, y: 17 },
+          { x: 7, y: 17 },
+          { x: 7, y: 18 },
+        ],
+      },
+    ],
+  },
+];
+
+// Multi-difficulty Rush scenario generator (beginner / intermediate / advanced)
 export function generateRushWaveScenario(
   stageIndex: number,
-  lastCategory?: DrillCategory
+  lastCategory?: DrillCategory,
+  difficulty: TSpinRushDifficulty = 'beginner',
+  lastVariantKey?: string
 ): DrillScenario {
+  if (difficulty === 'advanced') {
+    const pool = lastVariantKey
+      ? FULL_BUILD_OPENINGS.filter((o) => o.key !== lastVariantKey)
+      : FULL_BUILD_OPENINGS;
+    const picked = pickRandom(pool);
+    return createDrillScenarioBySpec('full-build', { buildKey: picked.key });
+  }
+
+  if (difficulty === 'intermediate') {
+    const midPool: DrillCategory[] = [
+      'setup-sz',
+      'setup-lj',
+      'donate-tsd',
+      'hold-setup-tsd',
+      'clear-then-tsd',
+      'tst',
+      'setup-tst',
+      'b2b-chain',
+      'opening-tsd',
+    ];
+    const pool = lastCategory ? midPool.filter((c) => c !== lastCategory) : midPool;
+    return createDrillScenarioBySpec(pickRandom(pool));
+  }
+
   const wave1: DrillCategory[] = ['tsd-cw', 'tsd-ccw', 'hold-tsd', 'tspin-single', 'tspin-mini'];
   const wave2: DrillCategory[] = [
     'setup-sz',
@@ -1376,7 +2149,7 @@ export function generateRushWaveScenario(
 // Deterministic builder (also verifies every archetype & mirror in automated tests!)
 export function createDrillScenarioBySpec(
   category: DrillCategory,
-  forcedVariant?: { cx?: number; mirror?: boolean; variant?: 'wall' | 'field' }
+  forcedVariant?: { cx?: number; mirror?: boolean; variant?: 'wall' | 'field'; buildKey?: string }
 ): DrillScenario {
   const uid = drillUidCounter++;
   const seed = uid;
@@ -2553,6 +3326,56 @@ export function createDrillScenarioBySpec(
       checkFailed: (engine, lastClear) =>
         engine.isGameOver ||
         (engine.piecesPlaced >= 3 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+    };
+  }
+
+  // 15. Empty-Board 7-Bag Full Opening Build -> T-Spin Double (Pro Build Rush!)
+  if (category === 'full-build') {
+    const spec =
+      (forcedVariant?.buildKey
+        ? FULL_BUILD_OPENINGS.find((o) => o.key === forcedVariant.buildKey)
+        : null) ?? pickRandom(FULL_BUILD_OPENINGS);
+    const queue: PieceType[] = [...spec.steps.map((s) => s.piece), 'T'];
+    return {
+      uid,
+      category,
+      variantKey: spec.key,
+      badge: spec.badge,
+      title: spec.title,
+      subtitle: spec.subtitle,
+      goalLabel: '7-BAG TSD BUILD',
+      buildGrid: () => makeGrid([]),
+      queue,
+      getTargetCells: (engine) => {
+        const idx = engine.piecesPlaced;
+        if (idx < spec.steps.length) {
+          return spec.steps[idx].cells;
+        }
+        return getTsdTargetCells(spec.tsdCx, 19);
+      },
+      getLivePrompt: (engine) => {
+        const p = engine.currentPiece;
+        const idx = engine.piecesPlaced;
+        if (p && idx < spec.steps.length) {
+          const st = spec.steps[idx];
+          if (p.type === st.piece) {
+            return guideSetupPlacement(
+              p,
+              st.rotations,
+              st.minCol,
+              st.rotTitle,
+              st.dropTitle,
+              st.preferCCW
+            );
+          }
+        }
+        return guideTSpinDouble(engine, spec.tsdCx, 19, spec.spinDir, '7/7 TSD');
+      },
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 7 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
     };
   }
 

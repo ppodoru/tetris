@@ -1,4 +1,4 @@
-import type { AIDifficulty, TSpinFreeRule } from './constants';
+import type { AIDifficulty, TSpinFreeRule, TSpinRushDifficulty } from './constants';
 
 const UNIFIED_LEADERBOARD_KEY = 'tetrisUnifiedLeaderboard_v2';
 const LEGACY_LEADERBOARD_KEY = 'tetrisLocalLeaderboard';
@@ -42,6 +42,12 @@ export interface PlayerSoloRecord {
   bestTspinRushSec: number | null;
   tspinRushMistakes: number;
   tspinRushAt: number | null;
+  bestTspinRushMidSec: number | null;
+  tspinRushMidMistakes: number;
+  tspinRushMidAt: number | null;
+  bestTspinRushAdvSec: number | null;
+  tspinRushAdvMistakes: number;
+  tspinRushAdvAt: number | null;
   bestTspinFreeSec: number | null;
   tspinFreePps: number;
   tspinFreeAt: number | null;
@@ -154,6 +160,12 @@ function emptySolo(name: string): PlayerSoloRecord {
     bestTspinRushSec: null,
     tspinRushMistakes: 0,
     tspinRushAt: null,
+    bestTspinRushMidSec: null,
+    tspinRushMidMistakes: 0,
+    tspinRushMidAt: null,
+    bestTspinRushAdvSec: null,
+    tspinRushAdvMistakes: 0,
+    tspinRushAdvAt: null,
     bestTspinFreeSec: null,
     tspinFreePps: 0,
     tspinFreeAt: null,
@@ -226,6 +238,18 @@ export function normalizeStore(raw: unknown): LeaderboardStore {
               : null,
           tspinRushMistakes: Math.max(0, Number(s?.tspinRushMistakes) || 0),
           tspinRushAt: typeof s?.tspinRushAt === 'number' ? s.tspinRushAt : null,
+          bestTspinRushMidSec:
+            typeof s?.bestTspinRushMidSec === 'number' && s.bestTspinRushMidSec > 0
+              ? s.bestTspinRushMidSec
+              : null,
+          tspinRushMidMistakes: Math.max(0, Number(s?.tspinRushMidMistakes) || 0),
+          tspinRushMidAt: typeof s?.tspinRushMidAt === 'number' ? s.tspinRushMidAt : null,
+          bestTspinRushAdvSec:
+            typeof s?.bestTspinRushAdvSec === 'number' && s.bestTspinRushAdvSec > 0
+              ? s.bestTspinRushAdvSec
+              : null,
+          tspinRushAdvMistakes: Math.max(0, Number(s?.tspinRushAdvMistakes) || 0),
+          tspinRushAdvAt: typeof s?.tspinRushAdvAt === 'number' ? s.tspinRushAdvAt : null,
           bestTspinFreeSec:
             typeof s?.bestTspinFreeSec === 'number' && s.bestTspinFreeSec > 0
               ? s.bestTspinFreeSec
@@ -370,6 +394,26 @@ export function mergeLeaderboardStores(
       next.bestTspinRushSec = inc.bestTspinRushSec;
       next.tspinRushMistakes = inc.tspinRushMistakes;
       next.tspinRushAt = inc.tspinRushAt;
+      changed = true;
+    }
+
+    if (
+      inc.bestTspinRushMidSec !== null &&
+      (cur.bestTspinRushMidSec === null || inc.bestTspinRushMidSec < cur.bestTspinRushMidSec)
+    ) {
+      next.bestTspinRushMidSec = inc.bestTspinRushMidSec;
+      next.tspinRushMidMistakes = inc.tspinRushMidMistakes;
+      next.tspinRushMidAt = inc.tspinRushMidAt;
+      changed = true;
+    }
+
+    if (
+      inc.bestTspinRushAdvSec !== null &&
+      (cur.bestTspinRushAdvSec === null || inc.bestTspinRushAdvSec < cur.bestTspinRushAdvSec)
+    ) {
+      next.bestTspinRushAdvSec = inc.bestTspinRushAdvSec;
+      next.tspinRushAdvMistakes = inc.tspinRushAdvMistakes;
+      next.tspinRushAdvAt = inc.tspinRushAdvAt;
       changed = true;
     }
 
@@ -619,28 +663,52 @@ export function recordTSpinRushAchievement(
   store: LeaderboardStore,
   playerName: string,
   timeSec: number,
-  mistakes: number
+  mistakes: number,
+  difficulty: TSpinRushDifficulty = 'beginner'
 ): { store: LeaderboardStore; isNewRecord: boolean } {
   const name = sanitizeName(playerName) || 'Player';
   const cur = store.solo[name] ?? emptySolo(name);
-  const isNewRecord = cur.bestTspinRushSec === null || timeSec < cur.bestTspinRushSec;
+  const prevBest =
+    difficulty === 'intermediate'
+      ? cur.bestTspinRushMidSec
+      : difficulty === 'advanced'
+        ? cur.bestTspinRushAdvSec
+        : cur.bestTspinRushSec;
+  const isNewRecord = prevBest === null || timeSec < prevBest;
 
   if (!isNewRecord) {
     return { store, isNewRecord: false };
   }
 
   const now = Date.now();
+  const patch: Partial<PlayerSoloRecord> =
+    difficulty === 'intermediate'
+      ? {
+          bestTspinRushMidSec: Number(timeSec.toFixed(2)),
+          tspinRushMidMistakes: Math.max(0, mistakes),
+          tspinRushMidAt: now,
+        }
+      : difficulty === 'advanced'
+        ? {
+            bestTspinRushAdvSec: Number(timeSec.toFixed(2)),
+            tspinRushAdvMistakes: Math.max(0, mistakes),
+            tspinRushAdvAt: now,
+          }
+        : {
+            bestTspinRushSec: Number(timeSec.toFixed(2)),
+            tspinRushMistakes: Math.max(0, mistakes),
+            tspinRushAt: now,
+          };
+
   const next: LeaderboardStore = {
     ...store,
     solo: {
       ...store.solo,
       [name]: {
         ...cur,
+        ...patch,
         name,
         updatedAt: now,
-        bestTspinRushSec: Number(timeSec.toFixed(2)),
-        tspinRushMistakes: Math.max(0, mistakes),
-        tspinRushAt: now,
       },
     },
   };
@@ -809,15 +877,36 @@ export function computeAIRankings(store: LeaderboardStore): AIRankingEntry[] {
     );
 }
 
-export function computeTSpinRushRankings(store: LeaderboardStore): TSpinRushRankingEntry[] {
+export function computeTSpinRushRankings(
+  store: LeaderboardStore,
+  difficulty: TSpinRushDifficulty = 'beginner'
+): TSpinRushRankingEntry[] {
   return Object.values(store.solo)
-    .filter((s) => s.bestTspinRushSec !== null && s.bestTspinRushSec > 0)
-    .map((s) => ({
-      name: s.name,
-      bestSec: s.bestTspinRushSec!,
-      mistakes: s.tspinRushMistakes,
-      achievedAt: s.tspinRushAt || s.updatedAt,
-    }))
+    .map((s) => {
+      if (difficulty === 'intermediate') {
+        return {
+          name: s.name,
+          bestSec: s.bestTspinRushMidSec,
+          mistakes: s.tspinRushMidMistakes,
+          achievedAt: s.tspinRushMidAt || s.updatedAt,
+        };
+      }
+      if (difficulty === 'advanced') {
+        return {
+          name: s.name,
+          bestSec: s.bestTspinRushAdvSec,
+          mistakes: s.tspinRushAdvMistakes,
+          achievedAt: s.tspinRushAdvAt || s.updatedAt,
+        };
+      }
+      return {
+        name: s.name,
+        bestSec: s.bestTspinRushSec,
+        mistakes: s.tspinRushMistakes,
+        achievedAt: s.tspinRushAt || s.updatedAt,
+      };
+    })
+    .filter((e): e is TSpinRushRankingEntry => e.bestSec !== null && e.bestSec > 0)
     .sort((a, b) => a.bestSec - b.bestSec);
 }
 

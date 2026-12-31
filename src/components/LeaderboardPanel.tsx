@@ -34,15 +34,27 @@ const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
   playerName,
 }) => {
   const [tab, setTab] = useState<LeaderboardTab>('battle');
-  const [tspinSubTab, setTspinSubTab] = useState<'rush' | 'count10' | 'points20' | 'attack40'>('rush');
+  const [tspinSubTab, setTspinSubTab] = useState<
+    'rush-beg' | 'rush-mid' | 'rush-adv' | 'count10' | 'points20' | 'attack40'
+  >('rush-beg');
 
   const battleList = useMemo(() => computeBattleRankings(store), [store]);
   const sprintList = useMemo(() => computeSprintRankings(store), [store]);
-  const tspinRushList = useMemo(() => computeTSpinRushRankings(store), [store]);
+  const isRushTab =
+    tspinSubTab === 'rush-beg' || tspinSubTab === 'rush-mid' || tspinSubTab === 'rush-adv';
+  const tspinRushList = useMemo(() => {
+    if (!isRushTab) return [];
+    const diff =
+      tspinSubTab === 'rush-mid'
+        ? 'intermediate'
+        : tspinSubTab === 'rush-adv'
+          ? 'advanced'
+          : 'beginner';
+    return computeTSpinRushRankings(store, diff);
+  }, [store, tspinSubTab, isRushTab]);
   const tspinFreeList = useMemo(
-    () =>
-      tspinSubTab === 'rush' ? [] : computeTSpinFreeRankings(store, tspinSubTab),
-    [store, tspinSubTab]
+    () => (isRushTab ? [] : computeTSpinFreeRankings(store, tspinSubTab)),
+    [store, tspinSubTab, isRushTab]
   );
   const marathonList = useMemo(() => computeMarathonRankings(store), [store]);
   const aiList = useMemo(() => computeAIRankings(store), [store]);
@@ -203,13 +215,27 @@ const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
 
         {tab === 'tspin' && (
           <div className="lb-tspin-wrap">
-            <div className="lb-sub-tabs quad">
+            <div className="lb-sub-tabs six">
               <button
                 type="button"
-                className={`lb-sub-tab ${tspinSubTab === 'rush' ? 'active' : ''}`}
-                onClick={() => setTspinSubTab('rush')}
+                className={`lb-sub-tab ${tspinSubTab === 'rush-beg' ? 'active' : ''}`}
+                onClick={() => setTspinSubTab('rush-beg')}
               >
-                러시 10
+                러시 초급
+              </button>
+              <button
+                type="button"
+                className={`lb-sub-tab ${tspinSubTab === 'rush-mid' ? 'active' : ''}`}
+                onClick={() => setTspinSubTab('rush-mid')}
+              >
+                러시 중급
+              </button>
+              <button
+                type="button"
+                className={`lb-sub-tab ${tspinSubTab === 'rush-adv' ? 'active' : ''}`}
+                onClick={() => setTspinSubTab('rush-adv')}
+              >
+                러시 고급
               </button>
               <button
                 type="button"
@@ -234,11 +260,21 @@ const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
               </button>
             </div>
 
-            {tspinSubTab === 'rush' ? (
+            {isRushTab ? (
               tspinRushList.length === 0 ? (
                 <div className="empty-state">
-                  <p>T-Spin 10 러시 완주 기록이 없습니다</p>
-                  <small>실전 T-Spin 퍼즐 10개를 완주하면 최단 시간이 기록됩니다</small>
+                  <p>
+                    {tspinSubTab === 'rush-mid'
+                      ? 'T-Spin 러시 중급 기록이 없습니다'
+                      : tspinSubTab === 'rush-adv'
+                        ? 'T-Spin 러시 고급(빈 보드 빌드) 기록이 없습니다'
+                        : 'T-Spin 러시 초급 기록이 없습니다'}
+                  </p>
+                  <small>
+                    {tspinSubTab === 'rush-adv'
+                      ? '빈 보드 7-Bag 오프닝 빌드 5문제를 완주하면 기록됩니다'
+                      : '실전 T-Spin 퍼즐 10문제를 완주하면 최단 시간이 기록됩니다'}
+                  </small>
                 </div>
               ) : (
                 <table className="leaderboard-table">

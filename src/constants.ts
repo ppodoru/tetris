@@ -18,6 +18,45 @@ export const SPRINT_TARGET_LINES = 40;
 export const TSPIN_RUSH_TARGET = 10;
 export const TSPIN_FREE_TARGET = 10;
 
+export type TSpinRushDifficulty = 'beginner' | 'intermediate' | 'advanced';
+
+export const TSPIN_RUSH_MODES: Record<
+  TSpinRushDifficulty,
+  {
+    shortLabel: string;
+    title: string;
+    target: number;
+    unitLabel: string;
+    finalLabel: string;
+    summary: string;
+  }
+> = {
+  beginner: {
+    shortLabel: '초급',
+    title: 'T-SPIN 러시 · 초급',
+    target: 10,
+    unitLabel: 'PUZZLES LEFT',
+    finalLabel: 'FINAL 3!',
+    summary: '기본→고급 10문제 스피드런',
+  },
+  intermediate: {
+    shortLabel: '중급',
+    title: 'T-SPIN 러시 · 중급',
+    target: 10,
+    unitLabel: 'PUZZLES LEFT',
+    finalLabel: 'FINAL 3!',
+    summary: '2~3수 셋업·TST·B2B 10문제',
+  },
+  advanced: {
+    shortLabel: '고급',
+    title: 'T-SPIN 러시 · 고급',
+    target: 5,
+    unitLabel: 'BUILDS LEFT',
+    finalLabel: 'FINAL 2!',
+    summary: '빈 보드 7-Bag 직접 빌드 5회',
+  },
+};
+
 export type TSpinFreeRule = 'count10' | 'points20' | 'attack40';
 
 export const TSPIN_FREE_RULES: Record<

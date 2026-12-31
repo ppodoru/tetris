@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import {
   AI_DIFFICULTIES,
   TSPIN_FREE_RULES,
+  TSPIN_RUSH_MODES,
   type AIDifficulty,
   type TSpinFreeRule,
+  type TSpinRushDifficulty,
 } from '../constants';
 import { computeBattleRankings, type LeaderboardStore } from '../leaderboard';
 import { TUTORIAL_STEPS } from '../tutorial';
@@ -32,6 +34,8 @@ interface StartMenuProps {
   onPlayerNameChange: (name: string) => void;
   aiDifficulty: AIDifficulty;
   onSelectDifficulty: (diff: AIDifficulty) => void;
+  tspinRushDiff: TSpinRushDifficulty;
+  onSelectTSpinRushDiff: (diff: TSpinRushDifficulty) => void;
   tspinFreeRule: TSpinFreeRule;
   onSelectTSpinFreeRule: (rule: TSpinFreeRule) => void;
   lobbyView: 'none' | 'create' | 'join';
@@ -113,6 +117,8 @@ const StartMenu: React.FC<StartMenuProps> = ({
   onPlayerNameChange,
   aiDifficulty,
   onSelectDifficulty,
+  tspinRushDiff,
+  onSelectTSpinRushDiff,
   tspinFreeRule,
   onSelectTSpinFreeRule,
   lobbyView,
@@ -161,6 +167,12 @@ const StartMenu: React.FC<StartMenuProps> = ({
   const avatarInitial = (trimmedName || 'P').slice(0, 1).toUpperCase();
   const totalTutorials = TUTORIAL_STEPS.length;
   const tutPct = Math.round((completedTutorialCount / totalTutorials) * 100);
+  const myTspinRushBest =
+    tspinRushDiff === 'intermediate'
+      ? mySolo?.bestTspinRushMidSec
+      : tspinRushDiff === 'advanced'
+        ? mySolo?.bestTspinRushAdvSec
+        : mySolo?.bestTspinRushSec;
   const myTspinFreeBest =
     tspinFreeRule === 'points20'
       ? mySolo?.bestTspinPtsSec
@@ -378,23 +390,48 @@ const StartMenu: React.FC<StartMenuProps> = ({
                   </div>
                 </button>
 
-                <button type="button" className="arcade-tile tspin-rush" onClick={onStartTSpinRush}>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  className="arcade-tile tspin-rush"
+                  onClick={onStartTSpinRush}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onStartTSpinRush();
+                    }
+                  }}
+                >
                   <div className="tile-watermark" aria-hidden="true">
                     <IconSwords size={66} />
                   </div>
                   <span className="banner-kicker pink">PUZZLE RUSH</span>
-                  <strong>T-Spin 10 러시</strong>
+                  <strong>T-Spin 러시</strong>
                   <div className="tile-record">
-                    {mySolo?.bestTspinRushSec != null ? (
+                    {myTspinRushBest != null ? (
                       <>
                         <span>BEST</span>
-                        <em>{formatTime(mySolo.bestTspinRushSec)}</em>
+                        <em>{formatTime(myTspinRushBest)}</em>
                       </>
                     ) : (
-                      <span>실전 10문제 스피드런</span>
+                      <span>{TSPIN_RUSH_MODES[tspinRushDiff].summary}</span>
                     )}
                   </div>
-                </button>
+                  <div className="tile-rule-pills rush" onClick={(e) => e.stopPropagation()}>
+                    {(['beginner', 'intermediate', 'advanced'] as TSpinRushDifficulty[]).map(
+                      (d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          className={`tile-rule-pill ${tspinRushDiff === d ? 'active' : ''}`}
+                          onClick={() => onSelectTSpinRushDiff(d)}
+                        >
+                          {TSPIN_RUSH_MODES[d].shortLabel}
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
 
                 <div
                   role="button"
