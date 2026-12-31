@@ -66,11 +66,15 @@ const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
             {totalPlayers}명 · {totalMatches}매치
           </span>
         </div>
-        {hasAnyData && (
-          <button type="button" className="btn-mini-ghost" onClick={onReset}>
-            초기화
-          </button>
-        )}
+        <button
+          type="button"
+          className="btn-mini-ghost"
+          onClick={onReset}
+          disabled={!hasAnyData}
+          title={hasAnyData ? '저장된 리더보드 기록 초기화' : '초기화할 기록이 없습니다'}
+        >
+          초기화
+        </button>
       </div>
 
       {/* Mode Tabs */}

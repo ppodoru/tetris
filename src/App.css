@@ -1054,9 +1054,14 @@ kbd {
   color: var(--text-muted);
 }
 
-.btn-mini-ghost:hover {
+.btn-mini-ghost:hover:not(:disabled) {
   color: #fff;
   border-color: rgba(255, 255, 255, 0.35);
+}
+
+.btn-mini-ghost:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 .lb-tabs {
@@ -1634,17 +1639,25 @@ kbd {
   color: #fff;
 }
 
+.settings-modal {
+  max-width: 500px;
+}
+
 .settings-body {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .keybind-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 320px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding-right: 4px;
 }
@@ -1723,6 +1736,9 @@ kbd {
 .settings-footer-actions {
   display: flex;
   justify-content: flex-end;
+  margin-top: auto;
+  padding-top: 6px;
+  flex-shrink: 0;
 }
 
 .modal-actions {
@@ -2185,6 +2201,10 @@ kbd {
     max-height: 90dvh;
     overflow-y: auto;
     padding: 20px 18px;
+  }
+
+  .settings-body {
+    height: min(350px, 50dvh);
   }
 
   /* SLIM 1-LINE ARCADE MOBILE HUD (Zero wrapping, crisp SVG icon buttons) */
