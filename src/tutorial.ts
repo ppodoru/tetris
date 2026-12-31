@@ -75,81 +75,129 @@ export type DrillCategory =
   | 'skim-tst'
   | 'full-build';
 
-export type DrillFilter = 'all' | 'basics' | 'setup' | 'pro' | 'build';
+export type DrillFilter =
+  | 'all'
+  | 'rush-beginner'
+  | 'rush-mid'
+  | 'basics'
+  | 'setup'
+  | 'b2b-dt'
+  | 'tst'
+  | 'build-tsd'
+  | 'build-tst';
 
-export const DRILL_FILTERS: Array<{ id: DrillFilter; label: string; categories: DrillCategory[] }> =
-  [
-    {
-      id: 'all',
-      label: '전체',
-      categories: [
-        'tsd-cw',
-        'tsd-ccw',
-        'setup-sz',
-        'setup-lj',
-        'donate-tsd',
-        'hold-tsd',
-        'hold-setup-tsd',
-        'clear-then-tsd',
-        'tspin-single',
-        'tspin-mini',
-        'b2b-chain',
-        'tst',
-        'setup-tst',
-        'opening-tsd',
-        'dt-cannon',
-        'stsd-build',
-        'double-clear-tsd',
-        'mid-4piece-build',
-        'hold-b2b-tsd',
-        'triple-setup-tst',
-        'mid-4piece-oroof',
-        'mid-4piece-mko',
-        'skim-tst',
-        'full-build',
-      ],
-    },
-    {
-      id: 'basics',
-      label: '기본·Mini',
-      categories: ['tsd-cw', 'tsd-ccw', 'hold-tsd', 'tspin-single', 'tspin-mini'],
-    },
-    {
-      id: 'setup',
-      label: '지붕·셋업',
-      categories: [
-        'setup-sz',
-        'setup-lj',
-        'donate-tsd',
-        'clear-then-tsd',
-        'hold-setup-tsd',
-        'double-clear-tsd',
-        'hold-b2b-tsd',
-      ],
-    },
-    {
-      id: 'pro',
-      label: 'DT·TST·3수+',
-      categories: [
-        'tst',
-        'setup-tst',
-        'b2b-chain',
-        'dt-cannon',
-        'stsd-build',
-        'opening-tsd',
-        'mid-4piece-build',
-        'triple-setup-tst',
-        'mid-4piece-oroof',
-        'mid-4piece-mko',
-        'skim-tst',
-      ],
-    },
-    {
-      id: 'build',
-      label: '빈보드 빌드',
-      categories: ['full-build'],
-    },
-  ];
+export const DRILL_FILTERS: Array<{
+  id: DrillFilter;
+  label: string;
+  categories: DrillCategory[];
+  buildGoalType?: 'tsd' | 'tst';
+}> = [
+  {
+    id: 'all',
+    label: '전체',
+    categories: [
+      'tsd-cw',
+      'tsd-ccw',
+      'setup-sz',
+      'setup-lj',
+      'donate-tsd',
+      'hold-tsd',
+      'hold-setup-tsd',
+      'clear-then-tsd',
+      'tspin-single',
+      'tspin-mini',
+      'b2b-chain',
+      'tst',
+      'setup-tst',
+      'opening-tsd',
+      'dt-cannon',
+      'stsd-build',
+      'double-clear-tsd',
+      'mid-4piece-build',
+      'hold-b2b-tsd',
+      'triple-setup-tst',
+      'mid-4piece-oroof',
+      'mid-4piece-mko',
+      'skim-tst',
+      'full-build',
+    ],
+  },
+  {
+    id: 'rush-beginner',
+    label: '러시 초급',
+    categories: [
+      'tsd-cw',
+      'tsd-ccw',
+      'hold-tsd',
+      'tspin-single',
+      'tspin-mini',
+      'setup-sz',
+      'setup-lj',
+      'donate-tsd',
+      'clear-then-tsd',
+      'hold-setup-tsd',
+      'tst',
+      'setup-tst',
+      'b2b-chain',
+    ],
+  },
+  {
+    id: 'rush-mid',
+    label: '러시 중급',
+    categories: [
+      'dt-cannon',
+      'stsd-build',
+      'double-clear-tsd',
+      'opening-tsd',
+      'mid-4piece-build',
+      'hold-b2b-tsd',
+      'triple-setup-tst',
+      'mid-4piece-oroof',
+      'mid-4piece-mko',
+      'skim-tst',
+    ],
+  },
+  {
+    id: 'basics',
+    label: '기본·Mini',
+    categories: ['tsd-cw', 'tsd-ccw', 'hold-tsd', 'tspin-single', 'tspin-mini'],
+  },
+  {
+    id: 'setup',
+    label: '지붕·스킴',
+    categories: [
+      'setup-sz',
+      'setup-lj',
+      'donate-tsd',
+      'clear-then-tsd',
+      'hold-setup-tsd',
+      'double-clear-tsd',
+      'skim-tst',
+    ],
+  },
+  {
+    id: 'b2b-dt',
+    label: 'B2B·DT캐논',
+    categories: ['b2b-chain', 'dt-cannon', 'stsd-build', 'hold-b2b-tsd'],
+  },
+  {
+    id: 'tst',
+    label: 'TST 6줄',
+    categories: ['tst', 'setup-tst', 'triple-setup-tst', 'skim-tst', 'dt-cannon'],
+  },
+  {
+    id: 'build-tsd',
+    label: '빈보드 TSD',
+    categories: ['full-build'],
+    buildGoalType: 'tsd',
+  },
+  {
+    id: 'build-tst',
+    label: '빈보드 TST',
+    categories: ['full-build'],
+    buildGoalType: 'tst',
+  },
+];
 
 export interface DrillScenario {
   uid: number;
@@ -1384,7 +1432,8 @@ function guideFieldStepTSpinMini(
 
 export function generateDrillScenario(
   lastCategory?: DrillCategory,
-  filter: DrillFilter = 'all'
+  filter: DrillFilter = 'all',
+  lastVariantKey?: string
 ): DrillScenario {
   const filterDef = DRILL_FILTERS.find((f) => f.id === filter) ?? DRILL_FILTERS[0];
   const categories = filterDef.categories;
@@ -1393,6 +1442,17 @@ export function generateDrillScenario(
       ? categories.filter((c) => c !== lastCategory)
       : categories;
   const category = pickRandom(pool);
+  if (category === 'full-build') {
+    const typed = filterDef.buildGoalType
+      ? FULL_BUILD_OPENINGS.filter((o) => o.goalType === filterDef.buildGoalType)
+      : FULL_BUILD_OPENINGS;
+    const candidates =
+      lastVariantKey && typed.length > 1
+        ? typed.filter((o) => o.key !== lastVariantKey)
+        : typed;
+    const picked = pickRandom(candidates);
+    return createDrillScenarioBySpec('full-build', { buildKey: picked.key });
+  }
   return createDrillScenarioBySpec(category);
 }
 

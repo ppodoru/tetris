@@ -2949,13 +2949,22 @@ kbd {
 }
 
 .drill-filter-row {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 1px;
+}
+
+.drill-filter-row::-webkit-scrollbar {
+  display: none;
 }
 
 .drill-filter-chip {
-  padding: 4px 6px;
+  flex-shrink: 0;
+  padding: 4px 9px;
   border-radius: 8px;
   border: 1px solid rgba(130, 170, 245, 0.2);
   background: rgba(9, 14, 29, 0.8);
@@ -2963,8 +2972,6 @@ kbd {
   font-weight: 800;
   color: var(--text-muted);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   transition: all 0.15s;
 }
 

@@ -717,7 +717,11 @@ function App() {
       const activeFilter = overrideFilter ?? drillFilterRef.current;
       const scenario =
         existingScenario ??
-        generateDrillScenario(drillScenarioRef.current?.category, activeFilter);
+        generateDrillScenario(
+          drillScenarioRef.current?.category,
+          activeFilter,
+          drillScenarioRef.current?.variantKey
+        );
 
       playerEngine.loadScenario({
         grid: scenario.buildGrid(),
