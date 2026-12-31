@@ -60,3 +60,22 @@ input:focus-visible {
   outline: 2px solid var(--accent-cyan);
   outline-offset: 2px;
 }
+
+.ios-edge-bar {
+  display: none;
+}
+
+/* iOS 26+ Standalone PWA: solid full-width fixed top bar (>10px) disables Liquid Glass top scroll edge blur */
+@media (display-mode: standalone) {
+  .ios-edge-bar {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: max(env(safe-area-inset-top, 0px), 12px);
+    background-color: #080b18;
+    z-index: 9999;
+    pointer-events: none;
+  }
+}

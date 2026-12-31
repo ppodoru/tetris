@@ -1502,7 +1502,7 @@ kbd {
     height: 100dvh;
     min-height: 100dvh;
     overflow: hidden;
-    padding: calc(env(safe-area-inset-top, 0px) + 10px) 8px max(8px, env(safe-area-inset-bottom, 0px));
+    padding: calc(max(env(safe-area-inset-top, 0px), 12px) + 6px) 8px max(8px, env(safe-area-inset-bottom, 0px));
     gap: 6px;
     justify-content: space-between;
   }
@@ -1510,7 +1510,7 @@ kbd {
   /* Start menu: compact single-screen fit on mobile with tabs */
   .start-screen-overlay {
     align-items: center;
-    padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+    padding: calc(max(env(safe-area-inset-top, 0px), 12px) + 10px) 10px max(10px, env(safe-area-inset-bottom, 0px));
   }
 
   .mobile-menu-tabs {
