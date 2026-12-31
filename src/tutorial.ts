@@ -231,17 +231,19 @@ export interface AttackTableRow {
 }
 
 export const ATTACK_TABLE: AttackTableRow[] = [
-  { move: 'Single', lines: '1줄', attack: '0줄', note: '단독 공격 없음 (콤보 이어가기용)' },
+  { move: 'Single', lines: '1줄', attack: '0줄', note: '단독 공격 없음 (콤보·서지 발동용)' },
   { move: 'Double', lines: '2줄', attack: '1줄', note: '기본 견제 공격' },
   { move: 'Triple', lines: '3줄', attack: '2줄', note: '중간 공격' },
   { move: 'Tetris', lines: '4줄', attack: '4줄', note: 'I 블록 4줄 동시 클리어 · B2B 유지', highlight: 'cyan' },
+  { move: 'All-Spin (Z/S/L/J/I)', lines: '1~3줄', attack: '0~2줄', note: '4방향 막힌 회전 클리어 · B2B 유지!', highlight: 'cyan' },
   { move: 'T-Spin Mini', lines: '1~2줄', attack: '0~1줄', note: '얕은 T 회전 · B2B 유지', highlight: 'purple' },
   { move: 'T-Spin Single', lines: '1줄', attack: '2줄', note: '1줄로 2줄 공격! · B2B 유지', highlight: 'purple' },
   { move: 'T-Spin Double', lines: '2줄', attack: '4줄', note: '2줄로 테트리스급 4줄 공격!', highlight: 'purple' },
   { move: 'T-Spin Triple', lines: '3줄', attack: '6줄', note: '최강 T-Spin 6줄 공격!', highlight: 'purple' },
-  { move: 'Back-to-Back', lines: '연속', attack: '+1줄', note: 'Tetris/T-Spin 연속 성공 시 보너스', highlight: 'gold' },
-  { move: 'Combo', lines: '연속', attack: '+1~5줄', note: '쉬지 않고 연속 클리어 시 공격 폭발', highlight: 'green' },
+  { move: 'B2B / Surge', lines: '연속', attack: '+1 / +4↑', note: '연속 시 +1줄 · 4연속↑ 후 일반 클리어 시 서지 폭딜!', highlight: 'gold' },
+  { move: 'Combo (곱연산)', lines: '연속', attack: '×1.25↑', note: 'TETR.IO 방식: T-Spin·Tetris 콤보 시 배수 폭발', highlight: 'green' },
   { move: 'Perfect Clear', lines: '전부 비움', attack: '+10줄', note: '보드 블록 0개 달성 시 초대형 공격!', highlight: 'gold' },
+  { move: 'Margin Time', lines: '1:30↑', attack: '×1.5~3.0', note: '1v1 90초 이후 30초마다 모든 공격 배율 상승!', highlight: 'gold' },
 ];
 
 function makeGrid(bottomRows: string[]): (string | null)[][] {

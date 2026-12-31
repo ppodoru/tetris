@@ -547,18 +547,19 @@ export const AttackGuideModal: React.FC<AttackGuideModalProps> = ({
         <div className="guide-scroll-body">
           <div className="guide-rule-cards">
             <div className="guide-rule-card">
-              <strong>빨간 게이지 막기 (상쇄)</strong>
+              <strong>TETR.IO 가비지 · 상쇄 &amp; 버퍼존</strong>
               <p>
-                줄을 못 지우고 블록을 놓으면 회색 줄이 올라옵니다. 반대로{' '}
-                <b>줄을 지우면 올라오지 않고 내 공격만큼 빨간 게이지가 먼저 깎입니다.</b>
+                공격이 오면 <b>0.5초 노란 유예</b> 후 빨간 게이지가 되며, 한 번에{' '}
+                <b>최대 8줄</b>까지만 올라옵니다. 줄을 지우면 내 공격만큼 게이지가 먼저 상쇄되고,
+                20행 위 <b>4줄 버퍼존</b> 덕분에 꼭대기에서도 파고 내려와 역전할 수 있습니다.
               </p>
             </div>
             <div className="guide-rule-card">
-              <strong>T-Spin 핵심 3단계</strong>
+              <strong>All-Spin · B2B Surge · 마진 타임</strong>
               <p>
-                ① T-홈 위에 <b>지붕(오버행) 1칸</b> 덮기 → ② 바닥까지 <b>천천히 내리기</b> → ③
-                지붕 방향으로 <b>회전(↻ / ↺)</b>! 모바일 기본은 <b>탭(↻)·2손가락(↺)</b>이며,
-                설정에서 <b>좌탭(↺)·우탭(↻)·2손가락(180°)</b>으로 전환할 수 있습니다.
+                T뿐 아니라 <b>Z/S/L/J/I</b>도 4방향이 막힌 회전으로 지우면 <b>B2B가 유지</b>됩니다.
+                B2B <b>4연속 이상</b> 쌓은 뒤 일반 클리어 시 <b>⚡ SURGE 폭딜</b>이 터지며,
+                1v1 <b>1분 30초</b>부터는 공격 배율이 최대 <b>×3.0</b>까지 상승합니다!
               </p>
             </div>
           </div>

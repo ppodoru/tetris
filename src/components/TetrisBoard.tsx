@@ -414,11 +414,15 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
         const now = performance.now();
         const accentColor = evt.isPerfectClear
           ? '#ffd600'
-          : evt.isTSpin || evt.isTSpinMini
-            ? '#d966ff'
-            : evt.lines >= 4
-              ? '#00e5ff'
-              : '#ffffff';
+          : evt.surgeReleased > 0
+            ? '#ff9500'
+            : evt.isTSpin || evt.isTSpinMini
+              ? '#d966ff'
+              : evt.isAllSpin
+                ? COLORS[evt.pieceType]
+                : evt.lines >= 4
+                  ? '#00e5ff'
+                  : '#ffffff';
 
         evt.clearedRows.forEach((rowIdx) => {
           rowFlashesRef.current.push({
@@ -428,7 +432,7 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
           });
 
           for (let c = 0; c < COLS; c++) {
-            const count = evt.lines >= 4 || evt.isTSpin ? 4 : 2;
+            const count = evt.lines >= 4 || evt.isTSpin || evt.surgeReleased > 0 ? 4 : 2;
             for (let k = 0; k < count; k++) {
               const angle = (Math.random() - 0.5) * Math.PI * 1.4 - Math.PI / 2;
               const speed = 1.6 + Math.random() * 4.5;
@@ -446,18 +450,35 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
           }
         });
 
-        if (evt.lines >= 4 || evt.isTSpin || evt.isPerfectClear) {
-          shakeRef.current = Math.max(shakeRef.current, evt.isPerfectClear ? 9 : 5);
+        if (evt.lines >= 4 || evt.isTSpin || evt.isPerfectClear || evt.surgeReleased > 0) {
+          shakeRef.current = Math.max(
+            shakeRef.current,
+            evt.isPerfectClear || evt.surgeReleased > 0 ? 9 : 5
+          );
         }
 
         let mainLabel = '';
         if (evt.isPerfectClear) {
           mainLabel = 'PERFECT CLEAR!';
+        } else if (evt.surgeReleased > 0) {
+          mainLabel = `⚡ SURGE +${evt.surgeReleased}!`;
         } else if (evt.isTSpin) {
           const names = ['T-SPIN', 'T-SPIN SINGLE', 'T-SPIN DOUBLE', 'T-SPIN TRIPLE'];
           mainLabel = names[evt.lines] || 'T-SPIN';
         } else if (evt.isTSpinMini) {
           mainLabel = evt.lines > 0 ? `T-SPIN MINI ${evt.lines === 2 ? 'DOUBLE' : 'SINGLE'}` : 'T-SPIN MINI';
+        } else if (evt.isAllSpin) {
+          const lineWord =
+            evt.lines === 1
+              ? 'SINGLE'
+              : evt.lines === 2
+                ? 'DOUBLE'
+                : evt.lines === 3
+                  ? 'TRIPLE'
+                  : evt.lines >= 4
+                    ? 'QUAD'
+                    : '';
+          mainLabel = `${evt.pieceType}-SPIN MINI${lineWord ? ` ${lineWord}` : ''}`;
         } else if (evt.lines === 4) {
           mainLabel = 'TETRIS!';
         } else if (evt.lines === 3) {
@@ -467,9 +488,14 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
         }
 
         const subParts: string[] = [];
-        if (evt.isB2B) subParts.push(`B2B ×${evt.b2bCount}`);
+        if (evt.isB2B) {
+          subParts.push(evt.b2bCount >= 4 ? `⚡ SURGE ×${evt.b2bCount}` : `B2B ×${evt.b2bCount}`);
+        }
         if (evt.combo > 0) subParts.push(`${evt.combo} COMBO`);
-        if (evt.attack > 0 && isBattle) subParts.push(`+${evt.attack} ATK`);
+        if (evt.attack > 0 && isBattle) {
+          const multTag = evt.attackMultiplier > 1 ? ` (×${evt.attackMultiplier})` : '';
+          subParts.push(`+${evt.attack} ATK${multTag}`);
+        }
 
         if (mainLabel || subParts.length > 0) {
           pushCallout(
@@ -1000,7 +1026,14 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
             </div>
 
             <div className="badges-stack">
-              {engine.b2b && <div className="status-pill b2b">B2B ×{engine.b2bCount}</div>}
+              {isBattle && engine.attackMultiplier > 1 && (
+                <div className="status-pill margin">×{engine.attackMultiplier.toFixed(1)}</div>
+              )}
+              {engine.b2b && (
+                <div className={`status-pill b2b ${engine.b2bCount >= 4 ? 'surge' : ''}`}>
+                  {engine.b2bCount >= 4 ? `⚡ SURGE ×${engine.b2bCount}` : `B2B ×${engine.b2bCount}`}
+                </div>
+              )}
               {engine.combo > 0 && <div className="status-pill combo">{engine.combo} COMBO</div>}
             </div>
           </div>
@@ -1012,17 +1045,31 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
               isSprintFinal5 ? 'sprint-finale-border' : isSprintFinal10 ? 'sprint-hot-border' : ''
             }`}
           >
-            {isBattle && (
-              <div className="garbage-meter-track" title={`Incoming garbage: ${pendingGarbage}`}>
+            {isBattle && (() => {
+              const readyGarbage = engine.getReadyPendingGarbage();
+              const totalPct = Math.min(100, (pendingGarbage / 20) * 100);
+              const readyPct = Math.min(totalPct, (readyGarbage / 20) * 100);
+              return (
                 <div
-                  className={`garbage-meter-fill ${pendingGarbage >= 8 ? 'danger' : ''}`}
-                  style={{ height: `${Math.min(100, (pendingGarbage / 20) * 100)}%` }}
-                />
-                {pendingGarbage > 0 && (
-                  <span className="garbage-count-badge">{pendingGarbage}</span>
-                )}
-              </div>
-            )}
+                  className="garbage-meter-track"
+                  title={`대기 가비지: ${pendingGarbage}줄 (즉시 상승 ${readyGarbage}줄)`}
+                >
+                  {pendingGarbage > readyGarbage && (
+                    <div
+                      className="garbage-meter-grace"
+                      style={{ height: `${totalPct}%` }}
+                    />
+                  )}
+                  <div
+                    className={`garbage-meter-fill ${readyGarbage >= 8 ? 'danger' : ''}`}
+                    style={{ height: `${readyPct}%` }}
+                  />
+                  {pendingGarbage > 0 && (
+                    <span className="garbage-count-badge">{pendingGarbage}</span>
+                  )}
+                </div>
+              );
+            })()}
 
             {!isBattle && resolvedGoal && sprintRemaining !== null && (
               <div

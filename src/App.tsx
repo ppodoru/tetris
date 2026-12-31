@@ -272,6 +272,7 @@ function App() {
   const gameResultReported = useRef(false);
   const soloRecordSaved = useRef(false);
   const sprintMilestoneRef = useRef(0);
+  const marginMultRef = useRef(1);
   const rematchStateRef = useRef(rematchState);
   const startTimeRef = useRef<number | null>(null);
   const pausedAccumRef = useRef<number>(0);
@@ -507,6 +508,7 @@ function App() {
       gameResultReported.current = false;
       soloRecordSaved.current = false;
       sprintMilestoneRef.current = 0;
+      marginMultRef.current = 1;
       startTimeRef.current = null;
       pausedAccumRef.current = 0;
       pauseStartedRef.current = null;
@@ -895,16 +897,28 @@ function App() {
         if (evt.isPerfectClear) {
           soundEngine.playPerfectClear();
           bgFxRef.current?.pulse('#ffd600', 1.15);
+        } else if (evt.surgeReleased > 0) {
+          soundEngine.playPerfectClear();
+          bgFxRef.current?.pulse('#ff9500', 1.1);
         } else if (evt.lines > 0) {
-          soundEngine.playClear(evt.lines, evt.combo, evt.isTSpin || evt.isTSpinMini, evt.isB2B);
+          soundEngine.playClear(
+            evt.lines,
+            evt.combo,
+            evt.isTSpin || evt.isTSpinMini || evt.isAllSpin,
+            evt.isB2B
+          );
           const pulseColor =
             evt.isTSpin || evt.isTSpinMini
               ? '#c048ff'
-              : evt.lines >= 4
-                ? '#00e5ff'
-                : COLORS[evt.pieceType];
+              : evt.isAllSpin
+                ? COLORS[evt.pieceType]
+                : evt.lines >= 4
+                  ? '#00e5ff'
+                  : COLORS[evt.pieceType];
           const pulseIntensity =
-            evt.lines >= 4 || evt.isTSpin ? 0.95 : Math.min(0.8, 0.32 + evt.lines * 0.14);
+            evt.lines >= 4 || evt.isTSpin || evt.isAllSpin
+              ? 0.95
+              : Math.min(0.8, 0.32 + evt.lines * 0.14);
           bgFxRef.current?.pulse(pulseColor, pulseIntensity);
         }
         soundEngine.setBgmLevel(playerEngine.level);
@@ -1576,18 +1590,38 @@ function App() {
     }
   }, [isPaused, isGameStarted, countdown, isGameOver, gameMode]);
 
-  // Live match timer
+  // Live match timer + TETR.IO Battle Margin Time escalation (90s -> 1.5x, 120s -> 2.0x, 150s -> 2.5x, 180s -> 3.0x)
   useEffect(() => {
     if (!isPlayActive) return;
     const timer = window.setInterval(() => {
       if (startTimeRef.current !== null) {
         const ms = performance.now() - startTimeRef.current - pausedAccumRef.current;
+        const rawSec = Math.max(0, ms / 1000);
         const penalty = gameMode === 'tspin-rush' ? rushPenaltySecRef.current : 0;
-        setElapsedSec(Math.max(0, ms / 1000) + penalty);
+        setElapsedSec(rawSec + penalty);
+
+        if (gameMode === 'ai' || gameMode === 'remote') {
+          const nextMult =
+            rawSec >= 180 ? 3 : rawSec >= 150 ? 2.5 : rawSec >= 120 ? 2 : rawSec >= 90 ? 1.5 : 1;
+          if (nextMult > marginMultRef.current) {
+            marginMultRef.current = nextMult;
+            playerEngine.setAttackMultiplier(nextMult);
+            cpuEngine.setAttackMultiplier(nextMult);
+            playerFxRef.current?.triggerMilestone(
+              nextMult >= 3 ? 'SUDDEN DEATH!' : 'MARGIN TIME!',
+              `ATTACKS ×${nextMult.toFixed(1)}`,
+              '#ff9500'
+            );
+            bgFxRef.current?.pulse('#ff9500', 1.1);
+            soundEngine.playMilestone(3);
+            soundEngine.setBgmLevel(Math.max(playerEngine.level, 10));
+            forceRender();
+          }
+        }
       }
     }, 50);
     return () => window.clearInterval(timer);
-  }, [isPlayActive, gameMode, sessionId]);
+  }, [isPlayActive, gameMode, sessionId, playerEngine, cpuEngine, forceRender]);
 
   // Dynamic gravity loop based on level (slow, relaxed pace in tutorial/rush modes)
   const playerLevel = playerEngine.level;

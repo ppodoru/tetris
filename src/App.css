@@ -488,6 +488,21 @@
   box-shadow: 0 0 16px rgba(255, 214, 0, 0.28);
 }
 
+.status-pill.b2b.surge {
+  background: linear-gradient(135deg, rgba(255, 149, 0, 0.34), rgba(255, 214, 0, 0.26));
+  border-color: #ffae00;
+  color: #fff3b0;
+  box-shadow: 0 0 20px rgba(255, 149, 0, 0.55);
+  animation: blinkWarning 0.9s ease-in-out infinite;
+}
+
+.status-pill.margin {
+  background: linear-gradient(135deg, rgba(255, 51, 85, 0.28), rgba(255, 149, 0, 0.28));
+  border: 1px solid rgba(255, 115, 64, 0.8);
+  color: #ffd08a;
+  box-shadow: 0 0 14px rgba(255, 95, 45, 0.4);
+}
+
 .status-pill.combo {
   background: rgba(0, 229, 255, 0.16);
   border: 1px solid rgba(0, 229, 255, 0.58);
@@ -708,7 +723,20 @@
   justify-content: flex-end;
 }
 
+.garbage-meter-grace {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: linear-gradient(180deg, #ffe066, #ff9500);
+  border-radius: 4px;
+  transition: height 0.14s ease;
+  opacity: 0.9;
+}
+
 .garbage-meter-fill {
+  position: relative;
+  z-index: 1;
   width: 100%;
   background: linear-gradient(180deg, #ff7043, #ff2a55);
   border-radius: 4px;
@@ -722,6 +750,7 @@
 
 .garbage-count-badge {
   position: absolute;
+  z-index: 2;
   bottom: 4px;
   left: 50%;
   transform: translateX(-50%);
