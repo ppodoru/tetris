@@ -1358,6 +1358,14 @@ function App() {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
       if (isSettingsOpen) return;
 
+      if (isAttackGuideOpen) {
+        if (e.code === 'Escape' && !e.repeat) {
+          e.preventDefault();
+          setIsAttackGuideOpen(false);
+        }
+        return;
+      }
+
       const allBoundKeys = Object.values(bindings).flat();
       if (allBoundKeys.includes(e.code) && (e.code.startsWith('Arrow') || e.code === 'Space')) {
         e.preventDefault();
@@ -1367,6 +1375,30 @@ function App() {
         if (!e.repeat) {
           setIsPaused((prev) => !prev);
           clearInputTimers();
+        }
+        return;
+      }
+
+      // Quick restart hotkey (R) during solo / AI / Training Dojo play (only when R isn't custom-bound)
+      if (
+        e.code === 'KeyR' &&
+        !e.repeat &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !allBoundKeys.includes('KeyR') &&
+        isPlayActive &&
+        gameMode !== 'remote'
+      ) {
+        e.preventDefault();
+        if (gameMode === 'tutorial') {
+          if (tutorialTrackRef.current === 'drill') {
+            startDrillRef.current(drillScenarioRef.current ?? undefined, false);
+          } else {
+            startTutorialStep(tutorialTrackRef.current, tutorialStepIdxRef.current);
+          }
+        } else {
+          beginSession(gameMode);
         }
         return;
       }
@@ -1447,10 +1479,12 @@ function App() {
   }, [
     bindings,
     isSettingsOpen,
+    isAttackGuideOpen,
     isGameStarted,
     isGameOver,
     countdown,
     isPlayActive,
+    gameMode,
     playerEngine,
     forceRender,
     syncState,
@@ -1459,6 +1493,8 @@ function App() {
     startSoftDrop,
     stopSoftDrop,
     clearInputTimers,
+    beginSession,
+    startTutorialStep,
   ]);
 
   // Prevent iOS Safari pinch zoom, text selection, callout & double-tap zoom across full game arena
@@ -2229,6 +2265,7 @@ function App() {
                           clearSec={drillLastClearSec}
                           streak={drillStreak}
                           hintsOn={drillHintsOn}
+                          shortcutsEnabled={!isSettingsOpen && !isAttackGuideOpen && !isPaused}
                           onRetry={() => startDrill(drillScenario, false)}
                           onNext={() => startDrill(undefined, false)}
                           onEnableHints={() => {
@@ -2243,6 +2280,7 @@ function App() {
                         step={activeTutorialStep}
                         stepIndex={tutorialStepIdx}
                         trackTotal={activeTrackSteps.length}
+                        shortcutsEnabled={!isSettingsOpen && !isAttackGuideOpen && !isPaused}
                         onNextStep={() => startTutorialStep(tutorialTrack, tutorialStepIdx + 1)}
                         onRetryStep={() => startTutorialStep(tutorialTrack, tutorialStepIdx)}
                         onAdvanceTrack={() => {
@@ -2320,6 +2358,11 @@ function App() {
             <span>
               <kbd>{getKeyDisplayName(bindings.hold[0])}</kbd> 홀드
             </span>
+            {gameMode !== 'remote' && (
+              <span>
+                <kbd>R</kbd> 다시하기
+              </span>
+            )}
             <span>
               <kbd>{getKeyDisplayName(bindings.pause[0])}</kbd> 메뉴
             </span>
@@ -2363,6 +2406,7 @@ function App() {
           elapsedSec={elapsedSec}
           isNewRecord={isNewRecord}
           rematchState={rematchState}
+          shortcutsEnabled={!isSettingsOpen && !isAttackGuideOpen}
           onRestart={handleRestart}
           onReturnToMenu={handleReturnToMenu}
         />

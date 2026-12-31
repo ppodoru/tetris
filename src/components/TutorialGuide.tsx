@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   ADVANCED_TUTORIAL_STEPS,
   ATTACK_TABLE,
@@ -234,6 +234,7 @@ interface TutorialClearOverlayProps {
   step: TutorialStep;
   stepIndex: number;
   trackTotal: number;
+  shortcutsEnabled?: boolean;
   onNextStep: () => void;
   onRetryStep: () => void;
   onAdvanceTrack: () => void;
@@ -244,11 +245,39 @@ export const TutorialClearOverlay: React.FC<TutorialClearOverlayProps> = ({
   step,
   stepIndex,
   trackTotal,
+  shortcutsEnabled = true,
   onNextStep,
   onRetryStep,
   onAdvanceTrack,
 }) => {
   const isLastStep = stepIndex >= trackTotal - 1;
+  const openedAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    openedAtRef.current = performance.now();
+  }, []);
+
+  useEffect(() => {
+    if (!shortcutsEnabled) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      if (performance.now() - openedAtRef.current < 320) return;
+
+      if (e.code === 'Space' || e.code === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (isLastStep) onAdvanceTrack();
+        else onNextStep();
+      } else if (e.code === 'KeyR') {
+        e.preventDefault();
+        e.stopPropagation();
+        onRetryStep();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [shortcutsEnabled, isLastStep, onAdvanceTrack, onNextStep, onRetryStep]);
 
   return (
     <div className="tutorial-clear-backdrop" onPointerDown={(e) => e.stopPropagation()}>
@@ -267,18 +296,20 @@ export const TutorialClearOverlay: React.FC<TutorialClearOverlayProps> = ({
                   ? '고급 T-Spin 코스 도전하기 →'
                   : 'T-Spin 무한 연습 도장 도전 →'}
               </span>
+              <kbd className="btn-kbd dark">Space</kbd>
             </button>
           ) : (
             <button type="button" className="btn-primary full" onClick={onNextStep}>
               <span>
                 다음 단계 ({stepIndex + 2}/{trackTotal})
               </span>
-              <IconChevronRight size={16} />
+              <kbd className="btn-kbd">Space</kbd>
             </button>
           )}
           <button type="button" className="btn-ghost sm full" onClick={onRetryStep}>
             <IconRefresh size={14} />
             <span>한 번 더 연습</span>
+            <kbd className="btn-kbd">R</kbd>
           </button>
         </div>
       </div>
@@ -292,6 +323,7 @@ interface DrillFeedbackOverlayProps {
   clearSec: number;
   streak: number;
   hintsOn: boolean;
+  shortcutsEnabled?: boolean;
   onRetry: () => void;
   onNext: () => void;
   onEnableHints: () => void;
@@ -303,10 +335,42 @@ export const DrillFeedbackOverlay: React.FC<DrillFeedbackOverlayProps> = ({
   clearSec,
   streak,
   hintsOn,
+  shortcutsEnabled = true,
   onRetry,
   onNext,
   onEnableHints,
 }) => {
+  const openedAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    openedAtRef.current = performance.now();
+  }, [status]);
+
+  useEffect(() => {
+    if (!shortcutsEnabled || status !== 'fail') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      if (performance.now() - openedAtRef.current < 320) return;
+
+      if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyR') {
+        e.preventDefault();
+        e.stopPropagation();
+        onRetry();
+      } else if (e.code === 'KeyN' || e.code === 'ArrowRight') {
+        e.preventDefault();
+        e.stopPropagation();
+        onNext();
+      } else if (e.code === 'KeyH' && !hintsOn) {
+        e.preventDefault();
+        e.stopPropagation();
+        onEnableHints();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [shortcutsEnabled, status, hintsOn, onRetry, onNext, onEnableHints]);
+
   if (status === 'success') {
     return (
       <div className="drill-success-toast" onPointerDown={(e) => e.stopPropagation()}>
@@ -338,16 +402,18 @@ export const DrillFeedbackOverlay: React.FC<DrillFeedbackOverlayProps> = ({
         <div className="clear-card-actions">
           <button type="button" className="btn-primary full" onClick={onRetry}>
             <IconRefresh size={15} />
-            <span>같은 문제 바로 다시 도전</span>
+            <span>같은 문제 다시 도전</span>
+            <kbd className="btn-kbd">Space</kbd>
           </button>
           {!hintsOn && (
             <button type="button" className="btn-accent gold full" onClick={onEnableHints}>
               <span>힌트 켜고 다시 풀기</span>
+              <kbd className="btn-kbd dark">H</kbd>
             </button>
           )}
           <button type="button" className="btn-ghost sm full" onClick={onNext}>
-            <span>다른 랜덤 문제로 넘어가기</span>
-            <IconChevronRight size={14} />
+            <span>다른 랜덤 문제</span>
+            <kbd className="btn-kbd">N</kbd>
           </button>
         </div>
       </div>

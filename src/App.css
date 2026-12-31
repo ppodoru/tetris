@@ -846,6 +846,25 @@ kbd {
   line-height: 1.2;
 }
 
+.btn-kbd {
+  margin-left: 4px;
+  padding: 1px 5px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.26);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-bottom-width: 2px;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.btn-kbd.dark {
+  background: rgba(0, 0, 0, 0.18);
+  border-color: rgba(0, 0, 0, 0.34);
+  color: #0b1610;
+}
+
 /* ================= FULL-SCREEN HOME LAUNCHER (Arcade Title Stage) ================= */
 .home-screen {
   position: relative;
@@ -4081,7 +4100,8 @@ kbd {
     padding: 0;
   }
 
-  .btn-text-desktop {
+  .btn-text-desktop,
+  .btn-kbd {
     display: none;
   }
 

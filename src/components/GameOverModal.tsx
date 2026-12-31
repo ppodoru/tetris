@@ -22,6 +22,7 @@ interface GameOverModalProps {
   elapsedSec: number;
   isNewRecord: boolean;
   rematchState: 'idle' | 'waiting' | 'opponent_ready';
+  shortcutsEnabled?: boolean;
   onRestart: () => void;
   onReturnToMenu: () => void;
 }
@@ -174,9 +175,40 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
   elapsedSec,
   isNewRecord,
   rematchState,
+  shortcutsEnabled = true,
   onRestart,
   onReturnToMenu,
 }) => {
+  const openedAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    openedAtRef.current = performance.now();
+  }, []);
+
+  useEffect(() => {
+    if (!shortcutsEnabled) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      if (performance.now() - openedAtRef.current < 320) return;
+
+      if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyR') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (isOpponentDisconnected) {
+          onReturnToMenu();
+        } else if (!(gameMode === 'remote' && rematchState === 'waiting')) {
+          onRestart();
+        }
+      } else if (e.code === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onReturnToMenu();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [shortcutsEnabled, isOpponentDisconnected, gameMode, rematchState, onRestart, onReturnToMenu]);
   const isSolo = gameMode === 'sprint' || gameMode === 'marathon';
   const isSprintClear = gameMode === 'sprint' && playerEngine.isVictory;
   const didPlayerWin =
@@ -511,10 +543,12 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
             >
               <IconRefresh size={16} />
               <span>{restartLabel}</span>
+              <kbd className="btn-kbd">Space</kbd>
             </button>
           )}
           <button type="button" className="btn-ghost" onClick={onReturnToMenu}>
-            메뉴로 돌아가기
+            <span>메뉴로 돌아가기</span>
+            <kbd className="btn-kbd">ESC</kbd>
           </button>
         </div>
       </div>
