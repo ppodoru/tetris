@@ -10,7 +10,7 @@ import {
   IconSwords,
 } from './Icons';
 
-interface TutorialPanelProps {
+interface TutorialTopBarProps {
   step: TutorialStep;
   stepIndex: number;
   completedIds: string[];
@@ -19,7 +19,7 @@ interface TutorialPanelProps {
   onOpenGuideModal: () => void;
 }
 
-export const TutorialPanel: React.FC<TutorialPanelProps> = ({
+export const TutorialTopBar: React.FC<TutorialTopBarProps> = ({
   step,
   stepIndex,
   completedIds,
@@ -31,84 +31,69 @@ export const TutorialPanel: React.FC<TutorialPanelProps> = ({
   const isDone = completedIds.includes(step.id);
 
   return (
-    <aside className="tutorial-panel" onPointerDown={(e) => e.stopPropagation()}>
-      {/* Clean Top Step Navigator: Large Prev / Progress + Title / Large Next */}
-      <div className="tut-top-nav">
-        <button
-          type="button"
-          className="tut-arrow-btn"
-          disabled={stepIndex === 0}
-          onClick={() => onSelectStep(stepIndex - 1)}
-          aria-label="이전 단계"
-        >
-          <IconChevronLeft size={18} />
-        </button>
+    <div className="tutorial-topbar" onPointerDown={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        className="tut-nav-btn"
+        disabled={stepIndex === 0}
+        onClick={() => onSelectStep(stepIndex - 1)}
+        aria-label="이전 단계"
+      >
+        <IconChevronLeft size={17} />
+      </button>
 
-        <div className="tut-title-center">
-          <div className="tut-meta-line">
-            <span className="tut-badge">
-              {step.stepNumber} / {total}
+      <div className="tut-bar-center">
+        <div className="tut-bar-title">
+          <span className="tut-badge">
+            {step.stepNumber}/{total}
+          </span>
+          <strong>{step.title}</strong>
+          {isDone && (
+            <span className="tut-done-tag">
+              <IconCheck size={10} />
             </span>
-            {isDone && (
-              <span className="tut-done-tag">
-                <IconCheck size={11} />
-                완료
-              </span>
-            )}
-          </div>
-          <h3>{step.title}</h3>
+          )}
         </div>
-
-        <button
-          type="button"
-          className="tut-arrow-btn"
-          disabled={stepIndex >= total - 1}
-          onClick={() => onSelectStep(stepIndex + 1)}
-          aria-label="다음 단계"
-        >
-          <IconChevronRight size={18} />
-        </button>
+        <div className="mini-progress-track">
+          <div
+            className="mini-progress-fill gold"
+            style={{ width: `${((stepIndex + 1) / total) * 100}%` }}
+          />
+        </div>
       </div>
 
-      {/* Progress Bar */}
-      <div className="mini-progress-track">
-        <div
-          className="mini-progress-fill gold"
-          style={{ width: `${((stepIndex + 1) / total) * 100}%` }}
-        />
-      </div>
+      <button
+        type="button"
+        className="tut-nav-btn"
+        disabled={stepIndex >= total - 1}
+        onClick={() => onSelectStep(stepIndex + 1)}
+        aria-label="다음 단계"
+      >
+        <IconChevronRight size={17} />
+      </button>
 
-      {/* Simple Numbered 1 -> 2 -> 3 Action Steps */}
-      <div className="tut-steps-list pc-only-list">
-        {step.pcActions.map((text, idx) => (
-          <div key={idx} className="tut-action-line">
-            <span className="tut-step-num">{idx + 1}</span>
-            <span>{text}</span>
-          </div>
-        ))}
-      </div>
+      <div className="tut-bar-divider" />
 
-      <div className="tut-steps-list mobile-only-list">
-        {step.mobileActions.map((text, idx) => (
-          <div key={idx} className="tut-action-line">
-            <span className="tut-step-num">{idx + 1}</span>
-            <span>{text}</span>
-          </div>
-        ))}
-      </div>
+      <button
+        type="button"
+        className="tut-nav-btn"
+        onClick={onRetryStep}
+        title="이 단계 다시하기"
+        aria-label="이 단계 다시하기"
+      >
+        <IconRefresh size={15} />
+      </button>
 
-      {/* Just 2 Big, Comfortable Utility Buttons */}
-      <div className="tut-simple-footer">
-        <button type="button" className="btn-ghost tut-util-btn" onClick={onRetryStep}>
-          <IconRefresh size={15} />
-          <span>이 단계 다시하기</span>
-        </button>
-        <button type="button" className="btn-ghost tut-util-btn" onClick={onOpenGuideModal}>
-          <IconSwords size={15} />
-          <span>1v1 공격표</span>
-        </button>
-      </div>
-    </aside>
+      <button
+        type="button"
+        className="tut-nav-btn accent"
+        onClick={onOpenGuideModal}
+        title="1v1 공격표 보기"
+        aria-label="1v1 공격표"
+      >
+        <IconSwords size={15} />
+      </button>
+    </div>
   );
 };
 
@@ -130,10 +115,7 @@ export const TutorialClearOverlay: React.FC<TutorialClearOverlayProps> = ({
   const isLastStep = stepIndex >= TUTORIAL_STEPS.length - 1;
 
   return (
-    <div
-      className="tutorial-clear-backdrop"
-      onPointerDown={(e) => e.stopPropagation()}
-    >
+    <div className="tutorial-clear-backdrop" onPointerDown={(e) => e.stopPropagation()}>
       <div className="tutorial-clear-card">
         <div className="clear-check-circle">
           <IconCheck size={24} />

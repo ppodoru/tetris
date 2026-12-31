@@ -1,5 +1,5 @@
 import { COLS, ROWS, type PieceType } from './constants';
-import type { ClearEvent, TetrisEngine } from './engine';
+import type { ClearEvent, Piece, TetrisEngine } from './engine';
 
 const TUTORIAL_PROGRESS_KEY = 'tetrisTutorialCompletedSteps';
 
@@ -8,20 +8,39 @@ export interface TargetCell {
   y: number;
 }
 
+export type CoachActionType =
+  | 'left'
+  | 'right'
+  | 'down'
+  | 'rotateCW'
+  | 'rotateCCW'
+  | 'hardDrop'
+  | 'hold'
+  | 'free';
+
+export interface LiveCoachPrompt {
+  action: CoachActionType;
+  symbol: string;
+  title: string;
+  pcCue: string;
+  mobileCue: string;
+  accent: 'cyan' | 'gold' | 'purple' | 'green' | 'pink';
+  highlightHold?: boolean;
+  highlightTapSide?: 'left' | 'right';
+}
+
 export interface TutorialStep {
   id: string;
   stepNumber: number;
   badge: string;
   title: string;
-  shortGoal: string;
   clearSummary: string;
-  pcActions: string[];
-  mobileActions: string[];
   targetCells: TargetCell[];
   buildGrid: () => (string | null)[][];
   queue: PieceType[];
   holdPiece?: PieceType | null;
   garbageQueue?: number[];
+  getLivePrompt: (engine: TetrisEngine) => LiveCoachPrompt;
   checkComplete: (engine: TetrisEngine, lastClear: ClearEvent | null) => boolean;
 }
 
@@ -61,22 +80,63 @@ function makeGrid(bottomRows: string[]): (string | null)[][] {
   return grid;
 }
 
+// Actual occupied column bounds of a piece (independent of rotation matrix padding)
+function getPieceColBounds(piece: Piece): { minCol: number; maxCol: number } {
+  let minCol = COLS;
+  let maxCol = -1;
+  piece.shape.forEach((row) => {
+    row.forEach((cell, cIdx) => {
+      if (cell) {
+        const col = piece.x + cIdx;
+        if (col < minCol) minCol = col;
+        if (col > maxCol) maxCol = col;
+      }
+    });
+  });
+  return { minCol, maxCol };
+}
+
+function guideVerticalIToRightWell(piece: Piece, dropTitle: string): LiveCoachPrompt {
+  const isVertical = piece.rotation === 1 || piece.rotation === 3;
+  if (!isVertical) {
+    return {
+      action: 'rotateCW',
+      symbol: '↻',
+      title: '세로로 회전!',
+      pcCue: '↑ 키 1번',
+      mobileCue: '오른쪽 화면 탭',
+      accent: 'cyan',
+      highlightTapSide: 'right',
+    };
+  }
+  const { maxCol } = getPieceColBounds(piece);
+  if (maxCol < 9) {
+    return {
+      action: 'right',
+      symbol: '→',
+      title: '오른쪽 끝까지 이동!',
+      pcCue: '→ 키로 끝까지',
+      mobileCue: '오른쪽으로 드래그',
+      accent: 'cyan',
+    };
+  }
+  return {
+    action: 'hardDrop',
+    symbol: '⤓',
+    title: dropTitle,
+    pcCue: 'Space 키',
+    mobileCue: '아래로 빠르게 플릭 ↓',
+    accent: 'gold',
+  };
+}
+
 export const TUTORIAL_STEPS: TutorialStep[] = [
   {
     id: 'basics',
     stepNumber: 1,
     badge: 'STEP 1',
-    title: '기본 이동과 하드드롭',
-    shortGoal: '반짝이는 빈칸에 막대(I)를 꽂아 1줄 지우기',
-    clearSummary: '좋아요! 하드드롭을 쓰면 훨씬 빠르게 쌓을 수 있어요.',
-    pcActions: [
-      '← → 키로 가운데 빈칸에 맞추기',
-      'Space 키로 바닥에 바로 꽂기!',
-    ],
-    mobileActions: [
-      '좌우 드래그로 반짝이는 칸에 맞추기',
-      '아래로 빠르게 플릭(↓)해서 바로 꽂기!',
-    ],
+    title: '이동 & 하드드롭',
+    clearSummary: '좋아요! 하드드롭을 쓰면 고스트 위치로 즉시 꽂혀 속도가 훨씬 빨라집니다.',
     targetCells: [
       { x: 3, y: 19 },
       { x: 4, y: 19 },
@@ -85,25 +145,67 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     ],
     buildGrid: () => makeGrid(['GGG....GGG']),
     queue: ['I', 'O', 'J', 'L', 'T', 'S'],
+    getLivePrompt: (engine) => {
+      const p = engine.currentPiece;
+      if (!p) {
+        return {
+          action: 'free',
+          symbol: '★',
+          title: '반짝이는 칸을 채우세요',
+          pcCue: '← → / Space',
+          mobileCue: '드래그 / ↓플릭',
+          accent: 'cyan',
+        };
+      }
+      if (p.type === 'I' && (p.rotation === 1 || p.rotation === 3)) {
+        return {
+          action: 'rotateCW',
+          symbol: '↻',
+          title: '가로로 눕히세요!',
+          pcCue: '↑ 키 1번',
+          mobileCue: '오른쪽 화면 탭',
+          accent: 'cyan',
+          highlightTapSide: 'right',
+        };
+      }
+      const { minCol } = getPieceColBounds(p);
+      if (minCol < 3) {
+        return {
+          action: 'right',
+          symbol: '→',
+          title: '오른쪽으로 맞추기',
+          pcCue: '→ 키',
+          mobileCue: '오른쪽으로 드래그',
+          accent: 'cyan',
+        };
+      }
+      if (minCol > 3) {
+        return {
+          action: 'left',
+          symbol: '←',
+          title: '왼쪽으로 맞추기',
+          pcCue: '← 키',
+          mobileCue: '왼쪽으로 드래그',
+          accent: 'cyan',
+        };
+      }
+      return {
+        action: 'hardDrop',
+        symbol: '⤓',
+        title: '지금 하드드롭!',
+        pcCue: 'Space 키',
+        mobileCue: '아래로 빠르게 플릭 ↓',
+        accent: 'gold',
+      };
+    },
     checkComplete: (engine) => engine.linesCleared >= 1,
   },
   {
     id: 'hold-tetris',
     stepNumber: 2,
     badge: 'STEP 2',
-    title: '홀드(Hold)로 테트리스!',
-    shortGoal: '지금 블록을 Hold로 바꾸고 I 블록으로 4줄 한 번에 지우기',
-    clearSummary: 'TETRIS 성공! 1v1에서 4줄을 지우면 상대에게 4줄을 보냅니다.',
-    pcActions: [
-      'Shift 또는 C 키 → O 블록을 보관하고 I 블록 꺼내기',
-      '↑ 키로 세로로 세운 뒤 오른쪽 끝으로 이동',
-      'Space 키로 하드드롭 (4줄 동시 클리어!)',
-    ],
-    mobileActions: [
-      '위로 스와이프(↑) → O 블록 보관하고 I 블록 꺼내기',
-      '오른쪽 화면 탭(↻)으로 세로로 세우고 오른쪽 끝 이동',
-      '아래로 빠르게 플릭(↓)해서 4줄 한 번에 지우기!',
-    ],
+    title: '홀드(Hold) & 테트리스',
+    clearSummary: 'TETRIS (+4줄 공격)! Hold로 지금 필요한 블록을 바로 꺼내 쓰는 게 핵심입니다.',
     targetCells: [
       { x: 9, y: 16 },
       { x: 9, y: 17 },
@@ -119,25 +221,49 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
       ]),
     queue: ['O', 'I', 'T', 'L', 'J', 'S'],
     holdPiece: null,
+    getLivePrompt: (engine) => {
+      const p = engine.currentPiece;
+      if (!p) {
+        return {
+          action: 'free',
+          symbol: '★',
+          title: 'I 블록으로 4줄 지우기',
+          pcCue: 'Shift / Space',
+          mobileCue: '↑스와이프 / ↓플릭',
+          accent: 'gold',
+        };
+      }
+      if (p.type !== 'I' && engine.canHold) {
+        return {
+          action: 'hold',
+          symbol: '↑',
+          title: 'Hold로 I 블록 꺼내기!',
+          pcCue: 'Shift 또는 C 키',
+          mobileCue: '위로 스와이프 ↑',
+          accent: 'gold',
+          highlightHold: true,
+        };
+      }
+      if (p.type === 'I') {
+        return guideVerticalIToRightWell(p, '지금 4줄 테트리스!');
+      }
+      return {
+        action: 'free',
+        symbol: '↻',
+        title: '다시하기를 눌러 I 블록으로 도전!',
+        pcCue: '상단 ↻ 버튼',
+        mobileCue: '상단 ↻ 버튼',
+        accent: 'pink',
+      };
+    },
     checkComplete: (_engine, lastClear) => Boolean(lastClear && lastClear.lines === 4),
   },
   {
     id: 'garbage-cancel',
     stepNumber: 3,
     badge: 'STEP 3',
-    title: '상대 공격 막기 (가비지 상쇄)',
-    shortGoal: '왼쪽 빨간 4줄이 올라오기 전에 4줄 지워서 상쇄하기',
-    clearSummary: '방어 성공! 줄을 지운 턴엔 빨간 공격이 올라오지 않고 내 공격으로 깎아냅니다.',
-    pcActions: [
-      '왼쪽 빨간 게이지(4)가 상대가 보낸 공격이에요',
-      'I 블록을 ↑ 회전 → 오른쪽 끝에 Space로 꽂기',
-      '내 4줄 공격으로 빨간 4줄이 깔끔히 사라집니다!',
-    ],
-    mobileActions: [
-      '왼쪽 빨간 게이지(4)가 곧 올라올 상대 공격이에요',
-      '오른쪽 탭(↻)으로 세우고 오른쪽 끝으로 드래그',
-      '아래로 플릭(↓)하면 빨간 4줄이 0으로 상쇄됩니다!',
-    ],
+    title: '상대 공격 막기 (상쇄)',
+    clearSummary: '방어 성공! 줄을 지운 턴에는 빨간 공격이 올라오지 않고 내 공격만큼 깎입니다.',
     targetCells: [
       { x: 9, y: 16 },
       { x: 9, y: 17 },
@@ -153,6 +279,20 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
       ]),
     queue: ['I', 'T', 'O', 'L', 'J', 'Z'],
     garbageQueue: [4],
+    getLivePrompt: (engine) => {
+      const p = engine.currentPiece;
+      if (p && p.type === 'I') {
+        return guideVerticalIToRightWell(p, '4줄 지워 빨간 공격 상쇄!');
+      }
+      return {
+        action: 'free',
+        symbol: '⚔',
+        title: '줄을 지워 빨간 게이지를 막으세요!',
+        pcCue: 'Space',
+        mobileCue: '↓플릭',
+        accent: 'pink',
+      };
+    },
     checkComplete: (engine, lastClear) =>
       Boolean(lastClear && lastClear.lines >= 4 && engine.getTotalPendingGarbage() === 0),
   },
@@ -160,17 +300,8 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     id: 'combo',
     stepNumber: 4,
     badge: 'STEP 4',
-    title: '연속 콤보(Combo) 공격',
-    shortGoal: '오른쪽 빈칸에 네모(O) 3개를 연속으로 꽂아 2 COMBO 만들기',
-    clearSummary: '콤보 성공! 쉬지 않고 계속 줄을 지우면 추가 공격(+1~5줄)이 쏟아집니다.',
-    pcActions: [
-      '오른쪽 끝 2칸 빈자리에 O 블록을 Space로 꽂기',
-      '같은 자리에 3번 연속 꽂으면 2 COMBO 달성!',
-    ],
-    mobileActions: [
-      '오른쪽 끝 빈자리에 O 블록을 드래그 → ↓플릭',
-      '같은 자리에 3번 연속 넣으면 2 COMBO 달성!',
-    ],
+    title: '연속 콤보(Combo)',
+    clearSummary: '콤보 폭발! 쉬지 않고 계속 줄을 지우면 추가 공격(+1~5줄)이 누적됩니다.',
     targetCells: [
       { x: 8, y: 18 },
       { x: 9, y: 18 },
@@ -187,25 +318,47 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
         'GGGGGGGG..',
       ]),
     queue: ['O', 'O', 'O', 'O', 'I', 'L'],
+    getLivePrompt: (engine) => {
+      const p = engine.currentPiece;
+      const doneCount = Math.min(3, Math.max(0, engine.combo + 1));
+      if (!p) {
+        return {
+          action: 'free',
+          symbol: '★',
+          title: '3번 연속 클리어!',
+          pcCue: '→ / Space',
+          mobileCue: '드래그 / ↓플릭',
+          accent: 'green',
+        };
+      }
+      const { maxCol } = getPieceColBounds(p);
+      if (maxCol < 9) {
+        return {
+          action: 'right',
+          symbol: '→',
+          title: `오른쪽 끝으로! (${doneCount}/3)`,
+          pcCue: '→ 키로 끝까지',
+          mobileCue: '오른쪽으로 드래그',
+          accent: 'cyan',
+        };
+      }
+      return {
+        action: 'hardDrop',
+        symbol: '⤓',
+        title: `연속 드롭! (${doneCount + 1}/3)`,
+        pcCue: 'Space 키',
+        mobileCue: '아래로 빠르게 플릭 ↓',
+        accent: 'green',
+      };
+    },
     checkComplete: (engine) => engine.maxCombo >= 2,
   },
   {
     id: 'tspin-double',
     stepNumber: 5,
     badge: 'STEP 5',
-    title: 'T-Spin Double 쉽게 해보기',
-    shortGoal: 'T 블록을 바닥까지 내린 뒤 회전해서 반짝이는 홈에 끼워 넣기',
-    clearSummary: 'T-SPIN DOUBLE! 겨우 2줄만 지웠는데 테트리스와 같은 4줄 공격이 나갑니다!',
-    pcActions: [
-      '↑ 키 1번 눌러 T를 세로(ㅏ)로 세우기',
-      '↓ 키를 꾹 눌러 홈 바닥까지 천천히 내리기 (Space 금지!)',
-      '바닥에 닿으면 ↑ 키 1번 더 눌러 쏙 끼워 넣기!',
-    ],
-    mobileActions: [
-      '오른쪽 탭(↻) 1번 → T를 세로(ㅏ)로 세우기',
-      '홈 위에서 아래로 천천히 드래그해 바닥까지 내리기 (플릭 금지!)',
-      '바닥에 닿으면 오른쪽 탭(↻) 1번 더 눌러 쏙 끼워 넣기!',
-    ],
+    title: 'T-Spin Double',
+    clearSummary: 'T-SPIN DOUBLE! 2줄만 지웠는데 테트리스와 같은 4줄 공격이 터졌습니다!',
     targetCells: [
       { x: 3, y: 18 },
       { x: 4, y: 18 },
@@ -219,6 +372,89 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
         'GGGG.GGGGG',
       ]),
     queue: ['T', 'T', 'T', 'I', 'O', 'J'],
+    getLivePrompt: (engine) => {
+      const p = engine.currentPiece;
+      if (!p || p.type !== 'T') {
+        return {
+          action: 'free',
+          symbol: '↻',
+          title: '상단 ↻ 버튼으로 다시 시도!',
+          pcCue: '상단 ↻ 버튼',
+          mobileCue: '상단 ↻ 버튼',
+          accent: 'purple',
+        };
+      }
+
+      // Already rotated into the pocket (rotation 2 at y=17, x=3) -> lock it!
+      if (p.rotation === 2 && p.x === 3 && p.y >= 17) {
+        return {
+          action: 'hardDrop',
+          symbol: '⤓',
+          title: '성공! 지금 내려놓기!',
+          pcCue: 'Space 키',
+          mobileCue: '아래로 플릭 ↓',
+          accent: 'green',
+        };
+      }
+
+      // Step A: Rotate T clockwise once into vertical right-facing shape (rotation === 1)
+      if (p.rotation !== 1) {
+        return {
+          action: 'rotateCW',
+          symbol: '↻',
+          title: '먼저 세로(ㅏ)로 회전!',
+          pcCue: '↑ 키 1번',
+          mobileCue: '오른쪽 화면 탭',
+          accent: 'purple',
+          highlightTapSide: 'right',
+        };
+      }
+
+      // Step B: Align vertical stem over col 4 (x === 3)
+      if (p.x < 3) {
+        return {
+          action: 'right',
+          symbol: '→',
+          title: '홈 입구로 오른쪽 이동',
+          pcCue: '→ 키',
+          mobileCue: '오른쪽으로 드래그',
+          accent: 'cyan',
+        };
+      }
+      if (p.x > 3) {
+        return {
+          action: 'left',
+          symbol: '←',
+          title: '홈 입구로 왼쪽 이동',
+          pcCue: '← 키',
+          mobileCue: '왼쪽으로 드래그',
+          accent: 'cyan',
+        };
+      }
+
+      // Step C: Soft drop down until touching the pocket floor (do NOT hard drop!)
+      if (!engine.isTouchingGround()) {
+        return {
+          action: 'down',
+          symbol: '↓',
+          title: '바닥까지 천천히 내리기!',
+          pcCue: '↓ 키 꾹 (Space 금지!)',
+          mobileCue: '천천히 아래로 드래그 (플릭 금지!)',
+          accent: 'gold',
+        };
+      }
+
+      // Step D: Touching floor in pocket -> Rotate CW to tuck into the overhang!
+      return {
+        action: 'rotateCW',
+        symbol: '↻',
+        title: '지금 회전해서 쏙 끼우기!',
+        pcCue: '↑ 키 1번!',
+        mobileCue: '오른쪽 화면 1번 탭!',
+        accent: 'purple',
+        highlightTapSide: 'right',
+      };
+    },
     checkComplete: (_engine, lastClear) =>
       Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
   },
@@ -227,16 +463,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     stepNumber: 6,
     badge: 'STEP 6',
     title: 'Back-to-Back (연속 필살기)',
-    shortGoal: 'I 블록 2개로 테트리스를 2번 연속 성공시키기',
-    clearSummary: '튜토리얼 마스터! Tetris나 T-Spin을 연속 성공하면 매번 +1줄 보너스가 붙습니다.',
-    pcActions: [
-      '첫 I 블록을 ↑ 회전 → 오른쪽 끝에 Space (1차 테트리스)',
-      '두 번째 I 블록도 똑같이 꽂으면 B2B 발동 (+1줄 보너스!)',
-    ],
-    mobileActions: [
-      '첫 I 블록을 오른쪽 탭(↻) → 오른쪽 끝 드래그 → ↓플릭',
-      '두 번째 I 블록도 똑같이 꽂으면 B2B 발동!',
-    ],
+    clearSummary: '마스터 완료! Tetris나 T-Spin을 연속 성공하면 매번 +1줄 보너스가 붙습니다!',
     targetCells: [
       { x: 9, y: 16 },
       { x: 9, y: 17 },
@@ -255,6 +482,23 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
         'GGGGGGGGG.',
       ]),
     queue: ['I', 'I', 'I', 'T', 'O', 'L'],
+    getLivePrompt: (engine) => {
+      const p = engine.currentPiece;
+      if (p && p.type === 'I') {
+        return guideVerticalIToRightWell(
+          p,
+          engine.b2b ? '2차 연속 테트리스 (B2B 발동!)' : '1차 테트리스 드롭! (1/2)'
+        );
+      }
+      return {
+        action: 'free',
+        symbol: '↻',
+        title: '상단 ↻ 버튼으로 다시 시도!',
+        pcCue: '상단 ↻ 버튼',
+        mobileCue: '상단 ↻ 버튼',
+        accent: 'gold',
+      };
+    },
     checkComplete: (_engine, lastClear) => Boolean(lastClear && lastClear.isB2B),
   },
 ];

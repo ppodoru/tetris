@@ -9,7 +9,7 @@ import StartMenu from './components/StartMenu';
 import SettingsModal from './components/SettingsModal';
 import GameOverModal from './components/GameOverModal';
 import PauseModal from './components/PauseModal';
-import { AttackGuideModal, TutorialClearOverlay, TutorialPanel } from './components/TutorialGuide';
+import { AttackGuideModal, TutorialClearOverlay, TutorialTopBar } from './components/TutorialGuide';
 import {
   IconBolt,
   IconBook,
@@ -1176,7 +1176,7 @@ function App() {
 
     const preventDefault = (e: Event) => e.preventDefault();
     const preventArenaTouch = (e: Event) => {
-      if ((e.target as HTMLElement)?.closest?.('.tutorial-panel, .tutorial-clear-backdrop, button')) return;
+      if ((e.target as HTMLElement)?.closest?.('.tutorial-topbar, .tutorial-clear-backdrop, button')) return;
       e.preventDefault();
     };
     const arenaEl = touchArenaRef.current;
@@ -1245,7 +1245,7 @@ function App() {
 
   const handleArenaPointerDown = (e: React.PointerEvent<HTMLElement>) => {
     if (!isPlayActive || e.pointerType === 'mouse') return;
-    if ((e.target as HTMLElement)?.closest?.('.tutorial-panel, .tutorial-clear-backdrop, button')) return;
+    if ((e.target as HTMLElement)?.closest?.('.tutorial-topbar, .tutorial-clear-backdrop, button')) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     gestureRef.current = {
@@ -1744,7 +1744,7 @@ function App() {
             onContextMenu={(e) => e.preventDefault()}
           >
             {gameMode === 'tutorial' && (
-              <TutorialPanel
+              <TutorialTopBar
                 step={TUTORIAL_STEPS[tutorialStepIdx]}
                 stepIndex={tutorialStepIdx}
                 completedIds={completedTutorialIds}
@@ -1774,6 +1774,11 @@ function App() {
                   gameMode === 'tutorial' && !isTutorialCleared
                     ? TUTORIAL_STEPS[tutorialStepIdx].targetCells
                     : undefined
+                }
+                livePrompt={
+                  gameMode === 'tutorial' && !isTutorialCleared
+                    ? TUTORIAL_STEPS[tutorialStepIdx].getLivePrompt(playerEngine)
+                    : null
                 }
                 clearOverlay={
                   gameMode === 'tutorial' && isTutorialCleared ? (

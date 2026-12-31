@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useImperativeHandle, forwardRef, useState } from 'react';
 import type { TetrisEngine, ClearEvent, HardDropEvent, LockCell } from '../engine';
 import type { PieceType } from '../constants';
+import type { LiveCoachPrompt } from '../tutorial';
 import { BLOCK_SIZE, COLS, ROWS, COLORS, GLOW_COLORS, SHAPES } from '../constants';
 
 export interface BoardFxHandle {
@@ -27,6 +28,7 @@ interface TetrisBoardProps {
   countdown?: number | null;
   mobileOpponent?: MobileOpponentInfo;
   targetCells?: Array<{ x: number; y: number }>;
+  livePrompt?: LiveCoachPrompt | null;
   clearOverlay?: React.ReactNode;
 }
 
@@ -283,6 +285,7 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
       countdown,
       mobileOpponent,
       targetCells,
+      livePrompt,
       clearOverlay,
     },
     ref
@@ -715,7 +718,7 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
         <div className="board-container">
           {/* LEFT COLUMN: HOLD + MOBILE OPPONENT + STATS (DESKTOP) */}
           <div className="board-info left">
-            <div className="panel-box hold-box">
+            <div className={`panel-box hold-box ${livePrompt?.highlightHold ? 'coach-highlight' : ''}`}>
               <div className="panel-label">HOLD</div>
               <PiecePreview type={engine.holdPiece} dimmed={!engine.canHold} />
             </div>
@@ -787,6 +790,28 @@ const TetrisBoard = forwardRef<BoardFxHandle, TetrisBoardProps>(
 
             <div className="canvas-inner">
               <canvas ref={canvasRef} className="game-canvas" />
+
+              {/* Real-time On-Board Live Coach Guide */}
+              {livePrompt && !clearOverlay && (
+                <>
+                  {livePrompt.highlightTapSide && (
+                    <div
+                      className={`tap-zone-hint side-${livePrompt.highlightTapSide}`}
+                      aria-hidden="true"
+                    >
+                      <span>{livePrompt.highlightTapSide === 'right' ? '↻ TAP' : '↺ TAP'}</span>
+                    </div>
+                  )}
+                  <div className={`onboard-coach-pill accent-${livePrompt.accent}`} aria-live="polite">
+                    <span className="coach-symbol">{livePrompt.symbol}</span>
+                    <div className="coach-copy">
+                      <strong>{livePrompt.title}</strong>
+                      <small className="coach-cue-pc">{livePrompt.pcCue}</small>
+                      <small className="coach-cue-mobile">{livePrompt.mobileCue}</small>
+                    </div>
+                  </div>
+                </>
+              )}
 
               <div className="callout-layer" aria-hidden="true">
                 {callouts.map((c) => (
