@@ -133,7 +133,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="btn-ghost"
                 onClick={() => onChangeBindings(DEFAULT_BINDINGS)}
               >
-                기본 키로 복원
+                TETR.IO 기본 키로 복원
               </button>
             </div>
           </div>

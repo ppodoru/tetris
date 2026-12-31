@@ -139,13 +139,14 @@ export type KeyBindings = {
   pause: string[];
 };
 
+// TETR.IO / Modern Tetris Guideline standard default bindings
 export const DEFAULT_BINDINGS: KeyBindings = {
-  left: ['ArrowLeft', 'KeyA'],
-  right: ['ArrowRight', 'KeyD'],
-  down: ['ArrowDown', 'KeyS'],
-  rotateCW: ['ArrowUp', 'KeyW', 'KeyX'],
-  rotateCCW: ['KeyZ'],
-  rotate180: ['KeyQ'],
+  left: ['ArrowLeft'],
+  right: ['ArrowRight'],
+  down: ['ArrowDown'],
+  rotateCW: ['ArrowUp', 'KeyX'],
+  rotateCCW: ['KeyZ', 'ControlLeft', 'ControlRight'],
+  rotate180: ['KeyA'],
   hardDrop: ['Space', 'Enter'],
   hold: ['ShiftLeft', 'ShiftRight', 'KeyC'],
   pause: ['Escape', 'KeyP'],

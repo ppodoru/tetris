@@ -142,6 +142,17 @@ export function loadBindings(): KeyBindings {
     const saved = localStorage.getItem(BINDINGS_KEY);
     if (!saved) return DEFAULT_BINDINGS;
     const parsed = JSON.parse(saved) as Partial<KeyBindings>;
+    // One-time auto-migration from old WASD/Q default to TETR.IO standard (A = 180 deg)
+    const isOldDefault =
+      Array.isArray(parsed.left) &&
+      parsed.left.includes('KeyA') &&
+      Array.isArray(parsed.rotate180) &&
+      parsed.rotate180.length === 1 &&
+      parsed.rotate180[0] === 'KeyQ';
+    if (isOldDefault) {
+      saveBindings(DEFAULT_BINDINGS);
+      return DEFAULT_BINDINGS;
+    }
     return {
       ...DEFAULT_BINDINGS,
       ...parsed,
