@@ -2053,13 +2053,12 @@ function App() {
     const dist = Math.hypot(totalDx, totalDy);
 
     const verticalVelocity = totalDy / elapsed;
-    // Only fast intentional downward flicks trigger Hard Drop (never trigger after controlled soft drop!)
+    // Fast downward flick triggers Hard Drop (for safe Soft Drop without Hard Drop, hold 1 finger + swipe down with 2nd finger)
     if (
       !g.holdTriggered &&
-      g.softDropSteps < 2 &&
-      totalDy > 48 &&
-      Math.abs(totalDx) < totalDy * 0.65 &&
-      (verticalVelocity > 0.48 || (elapsed < 210 && totalDy > 56))
+      totalDy > 44 &&
+      Math.abs(totalDx) < totalDy * 0.68 &&
+      (verticalVelocity > 0.42 || (elapsed < 230 && totalDy > 50))
     ) {
       runTouchAction('hardDrop');
       return;
