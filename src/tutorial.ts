@@ -64,6 +64,10 @@ export type DrillCategory =
   | 'tst'
   | 'setup-tst'
   | 'opening-tsd'
+  | 'dt-cannon'
+  | 'stsd-build'
+  | 'double-clear-tsd'
+  | 'mid-4piece-build'
   | 'full-build';
 
 export type DrillFilter = 'all' | 'basics' | 'setup' | 'pro' | 'build';
@@ -88,6 +92,10 @@ export const DRILL_FILTERS: Array<{ id: DrillFilter; label: string; categories: 
         'tst',
         'setup-tst',
         'opening-tsd',
+        'dt-cannon',
+        'stsd-build',
+        'double-clear-tsd',
+        'mid-4piece-build',
         'full-build',
       ],
     },
@@ -99,12 +107,27 @@ export const DRILL_FILTERS: Array<{ id: DrillFilter; label: string; categories: 
     {
       id: 'setup',
       label: '지붕·셋업',
-      categories: ['setup-sz', 'setup-lj', 'donate-tsd', 'clear-then-tsd', 'hold-setup-tsd'],
+      categories: [
+        'setup-sz',
+        'setup-lj',
+        'donate-tsd',
+        'clear-then-tsd',
+        'hold-setup-tsd',
+        'double-clear-tsd',
+      ],
     },
     {
       id: 'pro',
-      label: 'TST·B2B',
-      categories: ['tst', 'setup-tst', 'b2b-chain', 'opening-tsd'],
+      label: 'DT·TST·3수+',
+      categories: [
+        'tst',
+        'setup-tst',
+        'b2b-chain',
+        'dt-cannon',
+        'stsd-build',
+        'opening-tsd',
+        'mid-4piece-build',
+      ],
     },
     {
       id: 'build',
@@ -2112,22 +2135,20 @@ export function generateRushWaveScenario(
     return createDrillScenarioBySpec('full-build', { buildKey: picked.key });
   }
 
+  // Intermediate: exclusively 3~4 piece advanced patterns (DT Cannon, STSD Build, Clear+Roof+TSD, 3-piece TKI-3, 4-piece Half Build)
   if (difficulty === 'intermediate') {
     const midPool: DrillCategory[] = [
-      'setup-sz',
-      'setup-lj',
-      'donate-tsd',
-      'hold-setup-tsd',
-      'clear-then-tsd',
-      'tst',
-      'setup-tst',
-      'b2b-chain',
+      'dt-cannon',
+      'stsd-build',
+      'double-clear-tsd',
       'opening-tsd',
+      'mid-4piece-build',
     ];
     const pool = lastCategory ? midPool.filter((c) => c !== lastCategory) : midPool;
     return createDrillScenarioBySpec(pickRandom(pool));
   }
 
+  // Beginner: full 1~2 piece progression (old beginner + old intermediate combined!)
   const wave1: DrillCategory[] = ['tsd-cw', 'tsd-ccw', 'hold-tsd', 'tspin-single', 'tspin-mini'];
   const wave2: DrillCategory[] = [
     'setup-sz',
@@ -2136,7 +2157,7 @@ export function generateRushWaveScenario(
     'clear-then-tsd',
     'hold-setup-tsd',
   ];
-  const wave3: DrillCategory[] = ['tst', 'setup-tst', 'b2b-chain', 'opening-tsd'];
+  const wave3: DrillCategory[] = ['tst', 'setup-tst', 'b2b-chain'];
 
   const categories = stageIndex < 3 ? wave1 : stageIndex < 7 ? wave2 : wave3;
   const pool =
@@ -3326,6 +3347,536 @@ export function createDrillScenarioBySpec(
       checkFailed: (engine, lastClear) =>
         engine.isGameOver ||
         (engine.piecesPlaced >= 3 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+    };
+  }
+
+  // 16. 3-Piece DT Cannon Finish: 1st TSD (+4) -> Z/S Roof -> 2nd B2B TST (+7) = 11 Attack!
+  if (category === 'dt-cannon') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    if (!mirror) {
+      return {
+        uid,
+        category,
+        badge: '3수 · DT캐논 ↻',
+        title: 'DT 캐논 3수 (TSD→Z→TST 11줄!)',
+        subtitle: '1차 TSD(4줄) → Z로 TST 지붕 → 2차 B2B TST(7줄) 폭격!',
+        goalLabel: 'DT CANNON (11 ATK)',
+        buildGrid: () =>
+          makeGrid([
+            '...G......',
+            'GGGG......',
+            'GGG...GGGG',
+            'GGGG.GGGGG',
+            'GGGGG.GGGG',
+            'GGGGG..GGG',
+            'GGGGG.GGGG',
+          ]),
+        queue: ['T', 'Z', 'T', 'I', 'O', 'L'],
+        getTargetCells: (engine) => {
+          if (engine.piecesPlaced === 0) return getTsdTargetCells(4, 16);
+          if (engine.currentPiece?.type === 'Z') {
+            return [
+              { x: 3, y: 14 },
+              { x: 4, y: 14 },
+              { x: 4, y: 15 },
+              { x: 5, y: 15 },
+            ];
+          }
+          return getTstTargetCells(5, 'cw');
+        },
+        getLivePrompt: (engine) => {
+          const p = engine.currentPiece;
+          if (engine.piecesPlaced === 0) {
+            return guideTSpinDouble(engine, 4, 16, 'cw', '1/3 TSD');
+          }
+          if (p?.type === 'Z') {
+            return guideSetupPlacement(
+              p,
+              [0, 2],
+              3,
+              '[2/3] Z를 가로로 맞추기!',
+              '[2/3] Z로 TST 지붕 씌우기!'
+            );
+          }
+          return guideTSpinTriple(engine, 5, 'cw');
+        },
+        checkComplete: (engine, lastClear) =>
+          Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 3 && engine.tSpins >= 2),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced === 1 && engine.tSpins === 0) ||
+          (engine.piecesPlaced >= 3 &&
+            !(lastClear && lastClear.isTSpin && lastClear.lines >= 3 && engine.tSpins >= 2)),
+      };
+    }
+
+    // Mirror DT Cannon: 1st TSD (CCW at cx=5) -> S Roof -> 2nd B2B TST (CCW at cx=4)
+    return {
+      uid,
+      category,
+      badge: '3수 · DT캐논 ↺',
+      title: 'DT 캐논 3수 (TSD→S→TST 11줄!)',
+      subtitle: '1차 반시계 TSD(4줄) → S로 TST 지붕 → 2차 B2B TST(7줄)!',
+      goalLabel: 'DT CANNON (11 ATK)',
+      buildGrid: () =>
+        makeGrid([
+          '......G...',
+          '......GGGG',
+          'GGGG...GGG',
+          'GGGGG.GGGG',
+          'GGGG.GGGGG',
+          'GGG..GGGGG',
+          'GGGG.GGGGG',
+        ]),
+      queue: ['T', 'S', 'T', 'I', 'O', 'J'],
+      getTargetCells: (engine) => {
+        if (engine.piecesPlaced === 0) return getTsdTargetCells(5, 16);
+        if (engine.currentPiece?.type === 'S') {
+          return [
+            { x: 5, y: 14 },
+            { x: 6, y: 14 },
+            { x: 4, y: 15 },
+            { x: 5, y: 15 },
+          ];
+        }
+        return getTstTargetCells(4, 'ccw');
+      },
+      getLivePrompt: (engine) => {
+        const p = engine.currentPiece;
+        if (engine.piecesPlaced === 0) {
+          return guideTSpinDouble(engine, 5, 16, 'ccw', '1/3 TSD');
+        }
+        if (p?.type === 'S') {
+          return guideSetupPlacement(
+            p,
+            [0, 2],
+            4,
+            '[2/3] S를 가로로 맞추기!',
+            '[2/3] S로 TST 지붕 씌우기!'
+          );
+        }
+        return guideTSpinTriple(engine, 4, 'ccw');
+      },
+      checkComplete: (engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 3 && engine.tSpins >= 2),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced === 1 && engine.tSpins === 0) ||
+        (engine.piecesPlaced >= 3 &&
+          !(lastClear && lastClear.isTSpin && lastClear.lines >= 3 && engine.tSpins >= 2)),
+    };
+  }
+
+  // 17. 3-Piece STSD Roof Build -> Double B2B T-Spin Chain (9 Attack!)
+  if (category === 'stsd-build') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    if (!mirror) {
+      return {
+        uid,
+        category,
+        badge: '3수 · 2단 지붕',
+        title: 'Z 지붕 제작 → 연속 2단 B2B TSD',
+        subtitle: 'Z로 1차 지붕을 덮고 → TSD(↻) → 바로 2차 B2B TSD(↺)!',
+        goalLabel: '3-STEP B2B × 2',
+        buildGrid: () =>
+          makeGrid([
+            makeRealisticRow([2, 3, 4, 5, 6], seed + 1),
+            makeRealisticRow([3, 4, 5], seed + 2),
+            makeRealisticRow([4], seed + 3),
+            makeRealisticRow([5, 6, 7], seed + 4),
+            makeRealisticRow([6], seed + 5),
+          ]),
+        queue: ['Z', 'T', 'T', 'I', 'O', 'L'],
+        getTargetCells: (engine) => {
+          if (engine.currentPiece?.type === 'Z') {
+            return [
+              { x: 1, y: 14 },
+              { x: 2, y: 14 },
+              { x: 2, y: 15 },
+              { x: 3, y: 15 },
+            ];
+          }
+          return engine.tSpins === 0 ? getTsdTargetCells(4, 17) : getTsdTargetCells(6, 19);
+        },
+        getLivePrompt: (engine) => {
+          const p = engine.currentPiece;
+          if (p?.type === 'Z') {
+            return guideSetupPlacement(
+              p,
+              [0, 2],
+              1,
+              '[1/3] Z를 가로로 맞추기!',
+              '[1/3] Z로 1차 지붕 덮기!'
+            );
+          }
+          return engine.tSpins === 0
+            ? guideTSpinDouble(engine, 4, 17, 'cw', '2/3 ↻')
+            : guideTSpinDouble(engine, 6, 19, 'ccw', '3/3 ↺ B2B');
+        },
+        checkComplete: (engine, lastClear) =>
+          Boolean(lastClear && lastClear.isTSpin && lastClear.isB2B && engine.tSpins >= 2),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced === 2 && engine.tSpins === 0) ||
+          (engine.piecesPlaced >= 3 &&
+            !(lastClear && lastClear.isTSpin && lastClear.isB2B && engine.tSpins >= 2)),
+      };
+    }
+
+    return {
+      uid,
+      category,
+      badge: '3수 · 2단 지붕',
+      title: 'S 지붕 제작 → 연속 2단 B2B TSD',
+      subtitle: 'S로 1차 지붕을 덮고 → TSD(↺) → 바로 2차 B2B TSD(↻)!',
+      goalLabel: '3-STEP B2B × 2',
+      buildGrid: () =>
+        makeGrid([
+          makeRealisticRow([3, 4, 5, 6, 7], seed + 1),
+          makeRealisticRow([4, 5, 6], seed + 2),
+          makeRealisticRow([5], seed + 3),
+          makeRealisticRow([2, 3, 4], seed + 4),
+          makeRealisticRow([3], seed + 5),
+        ]),
+      queue: ['S', 'T', 'T', 'I', 'O', 'J'],
+      getTargetCells: (engine) => {
+        if (engine.currentPiece?.type === 'S') {
+          return [
+            { x: 7, y: 14 },
+            { x: 8, y: 14 },
+            { x: 6, y: 15 },
+            { x: 7, y: 15 },
+          ];
+        }
+        return engine.tSpins === 0 ? getTsdTargetCells(5, 17) : getTsdTargetCells(3, 19);
+      },
+      getLivePrompt: (engine) => {
+        const p = engine.currentPiece;
+        if (p?.type === 'S') {
+          return guideSetupPlacement(
+            p,
+            [0, 2],
+            6,
+            '[1/3] S를 가로로 맞추기!',
+            '[1/3] S로 1차 지붕 덮기!'
+          );
+        }
+        return engine.tSpins === 0
+          ? guideTSpinDouble(engine, 5, 17, 'ccw', '2/3 ↺')
+          : guideTSpinDouble(engine, 3, 19, 'cw', '3/3 ↻ B2B');
+      },
+      checkComplete: (engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.isB2B && engine.tSpins >= 2),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced === 2 && engine.tSpins === 0) ||
+        (engine.piecesPlaced >= 3 &&
+          !(lastClear && lastClear.isTSpin && lastClear.isB2B && engine.tSpins >= 2)),
+    };
+  }
+
+  // 18. 3-Piece Clear Skim Row + O Roof Donation -> TSD!
+  if (category === 'double-clear-tsd') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    if (!mirror) {
+      const cx = forcedVariant?.cx ?? pickRandom([4, 5]);
+      const iMinCol = cx - 1;
+      const oMinCol = cx - 2;
+      return {
+        uid,
+        category,
+        badge: '3수 · 정리+지붕',
+        title: '방해줄 정리 → O 지붕 → TSD (↻)',
+        subtitle: 'I로 방해 1줄 정리 → O로 지붕 덮기 → 시계 TSD 3수!',
+        goalLabel: 'SKIM + ROOF + TSD',
+        buildGrid: () =>
+          makeGrid([
+            makeRealisticRow([cx - 1, cx, cx + 1, cx + 2], seed + 1),
+            makeRealisticRow([cx - 2, cx - 1, cx, cx + 1], seed + 2),
+            makeRealisticRow([cx - 1, cx, cx + 1], seed + 3),
+            makeRealisticRow([cx], seed + 4),
+          ]),
+        queue: ['I', 'O', 'T', 'L', 'J', 'S'],
+        getTargetCells: (engine) => {
+          if (engine.currentPiece?.type === 'I') {
+            return [
+              { x: iMinCol, y: 16 },
+              { x: iMinCol + 1, y: 16 },
+              { x: iMinCol + 2, y: 16 },
+              { x: iMinCol + 3, y: 16 },
+            ];
+          }
+          if (engine.currentPiece?.type === 'O') {
+            return [
+              { x: oMinCol, y: 16 },
+              { x: oMinCol + 1, y: 16 },
+              { x: oMinCol, y: 17 },
+              { x: oMinCol + 1, y: 17 },
+            ];
+          }
+          return getTsdTargetCells(cx, 19);
+        },
+        getLivePrompt: (engine) => {
+          const p = engine.currentPiece;
+          if (p?.type === 'I') {
+            return guideSetupPlacement(
+              p,
+              [0, 2],
+              iMinCol,
+              '[1/3] I를 가로로!',
+              '[1/3] I로 방해 1줄 정리!'
+            );
+          }
+          if (p?.type === 'O') {
+            return guideSetupPlacement(
+              p,
+              [0, 1, 2, 3],
+              oMinCol,
+              '[2/3] O 이동',
+              '[2/3] O로 왼쪽 지붕 덮기!'
+            );
+          }
+          return guideTSpinDouble(engine, cx, 19, 'cw', '3/3 TSD');
+        },
+        checkComplete: (_engine, lastClear) =>
+          Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced >= 3 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+      };
+    }
+
+    const cx = forcedVariant?.cx ?? pickRandom([4, 5]);
+    const iMinCol = cx - 2;
+    const oMinCol = cx + 1;
+    return {
+      uid,
+      category,
+      badge: '3수 · 정리+지붕',
+      title: '방해줄 정리 → O 지붕 → TSD (↺)',
+      subtitle: 'I로 방해 1줄 정리 → O로 오른쪽 지붕 → 반시계 TSD 3수!',
+      goalLabel: 'SKIM + ROOF + TSD',
+      buildGrid: () =>
+        makeGrid([
+          makeRealisticRow([cx - 2, cx - 1, cx, cx + 1], seed + 1),
+          makeRealisticRow([cx - 1, cx, cx + 1, cx + 2], seed + 2),
+          makeRealisticRow([cx - 1, cx, cx + 1], seed + 3),
+          makeRealisticRow([cx], seed + 4),
+        ]),
+      queue: ['I', 'O', 'T', 'L', 'J', 'S'],
+      getTargetCells: (engine) => {
+        if (engine.currentPiece?.type === 'I') {
+          return [
+            { x: iMinCol, y: 16 },
+            { x: iMinCol + 1, y: 16 },
+            { x: iMinCol + 2, y: 16 },
+            { x: iMinCol + 3, y: 16 },
+          ];
+        }
+        if (engine.currentPiece?.type === 'O') {
+          return [
+            { x: oMinCol, y: 16 },
+            { x: oMinCol + 1, y: 16 },
+            { x: oMinCol, y: 17 },
+            { x: oMinCol + 1, y: 17 },
+          ];
+        }
+        return getTsdTargetCells(cx, 19);
+      },
+      getLivePrompt: (engine) => {
+        const p = engine.currentPiece;
+        if (p?.type === 'I') {
+          return guideSetupPlacement(
+            p,
+            [0, 2],
+            iMinCol,
+            '[1/3] I를 가로로!',
+            '[1/3] I로 방해 1줄 정리!'
+          );
+        }
+        if (p?.type === 'O') {
+          return guideSetupPlacement(
+            p,
+            [0, 1, 2, 3],
+            oMinCol,
+            '[2/3] O 이동',
+            '[2/3] O로 오른쪽 지붕 덮기!'
+          );
+        }
+        return guideTSpinDouble(engine, cx, 19, 'ccw', '3/3 TSD');
+      },
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 3 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+    };
+  }
+
+  // 19. 4-Piece Half-Board Build -> TSD! (Bridge between 3-step and Full 7-Bag!)
+  if (category === 'mid-4piece-build') {
+    const mirror = forcedVariant?.mirror ?? Math.random() < 0.5;
+    if (!mirror) {
+      return {
+        uid,
+        category,
+        badge: '4수 · 하프빌드 ↻',
+        title: '4수 하프 보드 빌드 → TSD (↻)',
+        subtitle: '빈 왼쪽 절반을 I→S→J 3수로 직접 쌓고 TSD 완성!',
+        goalLabel: '4-STEP BUILD TSD',
+        buildGrid: () =>
+          makeGrid([
+            '.......Z..',
+            '......ZZ..',
+            '......ZLOO',
+            '.....LLLOO',
+          ]),
+        queue: ['I', 'S', 'J', 'T', 'O', 'L'],
+        getTargetCells: (engine) => {
+          if (engine.currentPiece?.type === 'I') {
+            return [
+              { x: 0, y: 19 },
+              { x: 1, y: 19 },
+              { x: 2, y: 19 },
+              { x: 3, y: 19 },
+            ];
+          }
+          if (engine.currentPiece?.type === 'S') {
+            return [
+              { x: 2, y: 17 },
+              { x: 3, y: 17 },
+              { x: 1, y: 18 },
+              { x: 2, y: 18 },
+            ];
+          }
+          if (engine.currentPiece?.type === 'J') {
+            return [
+              { x: 0, y: 16 },
+              { x: 1, y: 16 },
+              { x: 0, y: 17 },
+              { x: 0, y: 18 },
+            ];
+          }
+          return getTsdTargetCells(4, 19);
+        },
+        getLivePrompt: (engine) => {
+          const p = engine.currentPiece;
+          if (p?.type === 'I') {
+            return guideSetupPlacement(
+              p,
+              [0, 2],
+              0,
+              '[1/4] I를 가로로!',
+              '[1/4] 왼쪽 바닥에 I 깔기!'
+            );
+          }
+          if (p?.type === 'S') {
+            return guideSetupPlacement(
+              p,
+              [0, 2],
+              1,
+              '[2/4] S를 가로로!',
+              '[2/4] S로 T-Spin 지붕 덮기!'
+            );
+          }
+          if (p?.type === 'J') {
+            return guideSetupPlacement(
+              p,
+              [1],
+              0,
+              '[3/4] J를 세로(┌)로 회전!',
+              '[3/4] 왼쪽 벽에 J 기둥 세우기!'
+            );
+          }
+          return guideTSpinDouble(engine, 4, 19, 'cw', '4/4 TSD');
+        },
+        checkComplete: (_engine, lastClear) =>
+          Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+        checkFailed: (engine, lastClear) =>
+          engine.isGameOver ||
+          (engine.piecesPlaced >= 4 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
+      };
+    }
+
+    return {
+      uid,
+      category,
+      badge: '4수 · 하프빌드 ↺',
+      title: '4수 하프 보드 빌드 → TSD (↺)',
+      subtitle: '빈 오른쪽 절반을 I→Z→L 3수로 직접 쌓고 반시계 TSD!',
+      goalLabel: '4-STEP BUILD TSD',
+      buildGrid: () =>
+        makeGrid([
+          '..S.......',
+          '..SS......',
+          'OOJS......',
+          'OOJJJ.....',
+        ]),
+      queue: ['I', 'Z', 'L', 'T', 'O', 'J'],
+      getTargetCells: (engine) => {
+        if (engine.currentPiece?.type === 'I') {
+          return [
+            { x: 6, y: 19 },
+            { x: 7, y: 19 },
+            { x: 8, y: 19 },
+            { x: 9, y: 19 },
+          ];
+        }
+        if (engine.currentPiece?.type === 'Z') {
+          return [
+            { x: 6, y: 17 },
+            { x: 7, y: 17 },
+            { x: 7, y: 18 },
+            { x: 8, y: 18 },
+          ];
+        }
+        if (engine.currentPiece?.type === 'L') {
+          return [
+            { x: 8, y: 16 },
+            { x: 9, y: 16 },
+            { x: 9, y: 17 },
+            { x: 9, y: 18 },
+          ];
+        }
+        return getTsdTargetCells(5, 19);
+      },
+      getLivePrompt: (engine) => {
+        const p = engine.currentPiece;
+        if (p?.type === 'I') {
+          return guideSetupPlacement(
+            p,
+            [0, 2],
+            6,
+            '[1/4] I를 가로로!',
+            '[1/4] 오른쪽 바닥에 I 깔기!'
+          );
+        }
+        if (p?.type === 'Z') {
+          return guideSetupPlacement(
+            p,
+            [0, 2],
+            6,
+            '[2/4] Z를 가로로!',
+            '[2/4] Z로 오른쪽 지붕 덮기!'
+          );
+        }
+        if (p?.type === 'L') {
+          return guideSetupPlacement(
+            p,
+            [3],
+            8,
+            '[3/4] L을 세로(┐)로 반시계 회전!',
+            '[3/4] 오른쪽 벽에 L 기둥 세우기!',
+            true
+          );
+        }
+        return guideTSpinDouble(engine, 5, 19, 'ccw', '4/4 TSD');
+      },
+      checkComplete: (_engine, lastClear) =>
+        Boolean(lastClear && lastClear.isTSpin && lastClear.lines >= 2),
+      checkFailed: (engine, lastClear) =>
+        engine.isGameOver ||
+        (engine.piecesPlaced >= 4 && !(lastClear && lastClear.isTSpin && lastClear.lines >= 2)),
     };
   }
 

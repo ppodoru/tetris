@@ -34,6 +34,8 @@ interface GameOverModalProps {
   rushSolved?: number;
   rushMistakes?: number;
   rushDifficulty?: TSpinRushDifficulty;
+  isPracticeMode?: boolean;
+  onStartRanked?: () => void;
   freeTspins?: number;
   freeTspinRule?: TSpinFreeRule;
   shortcutsEnabled?: boolean;
@@ -212,6 +214,8 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
   rushSolved = 0,
   rushMistakes = 0,
   rushDifficulty = 'beginner',
+  isPracticeMode = false,
+  onStartRanked,
   freeTspins = 0,
   freeTspinRule = 'count10',
   shortcutsEnabled = true,
@@ -276,8 +280,10 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
   } else if (gameMode === 'tspin-rush') {
     const rushInfo = TSPIN_RUSH_MODES[rushDifficulty];
     if (isGoalClear) {
-      headline = `${rushInfo.title} CLEAR!`;
-      subline = `${rushInfo.target}문제 완주 ${formatTime(elapsedSec)} · 실수 ${rushMistakes}회`;
+      headline = isPracticeMode ? 'PRACTICE CLEAR!' : `${rushInfo.title} CLEAR!`;
+      subline = isPracticeMode
+        ? `${rushInfo.title} 연습 완료 (${formatTime(elapsedSec)} · 리더보드 미기록)`
+        : `${rushInfo.target}문제 완주 ${formatTime(elapsedSec)} · 실수 ${rushMistakes}회`;
       statusClass = 'win';
     } else {
       headline = 'RUSH FAILED';
@@ -620,6 +626,11 @@ const GameOverModal: React.FC<GameOverModalProps> = ({
         )}
 
         <div className="modal-actions result-actions">
+          {gameMode === 'tspin-rush' && isPracticeMode && onStartRanked && (
+            <button type="button" className="btn-accent green" onClick={onStartRanked}>
+              <span>실전 모드(힌트 OFF)로 기록 도전</span>
+            </button>
+          )}
           {!isOpponentDisconnected && (
             <button
               type="button"

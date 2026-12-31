@@ -443,6 +443,85 @@ export const DrillFeedbackOverlay: React.FC<DrillFeedbackOverlayProps> = ({
   );
 };
 
+interface RushTopBarProps {
+  difficultyLabel: string;
+  solved: number;
+  target: number;
+  scenario: DrillScenario | null;
+  mistakes: number;
+  practiceMode: boolean;
+  onTogglePracticeMode: () => void;
+  onRestartPuzzle: () => void;
+  onSkipPuzzle: () => void;
+}
+
+export const RushTopBar: React.FC<RushTopBarProps> = ({
+  difficultyLabel,
+  solved,
+  target,
+  scenario,
+  mistakes,
+  practiceMode,
+  onTogglePracticeMode,
+  onRestartPuzzle,
+  onSkipPuzzle,
+}) => {
+  return (
+    <div className="rush-topbar" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="rush-meta-col">
+        <div className="tut-bar-title">
+          <span className={`tut-badge ${practiceMode ? 'drill' : 'adv'}`}>
+            {difficultyLabel} {Math.min(solved + 1, target)}/{target}
+          </span>
+          <strong>{scenario?.title || 'T-Spin 러시'}</strong>
+          {practiceMode ? (
+            <span className="rush-practice-pill">연습 · 미기록</span>
+          ) : mistakes > 0 ? (
+            <span className="rush-miss-pill">MISS {mistakes} (+{(mistakes * 2.5).toFixed(1)}s)</span>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="drill-controls">
+        <button
+          type="button"
+          className={`drill-hint-btn ${practiceMode ? 'on' : 'off'}`}
+          onClick={onTogglePracticeMode}
+          title={
+            practiceMode
+              ? '연습 모드 종료하고 실전 기록 모드로 새 시작'
+              : '연습 모드 켜기 (힌트 ON · 리더보드 미기록)'
+          }
+        >
+          {practiceMode ? '연습(힌트) ON' : '연습 모드'}
+        </button>
+
+        <button
+          type="button"
+          className="tut-nav-btn"
+          onClick={onRestartPuzzle}
+          title="현재 문제만 다시하기 (R)"
+          aria-label="현재 문제 다시하기"
+        >
+          <IconRefresh size={15} />
+        </button>
+
+        {practiceMode && (
+          <button
+            type="button"
+            className="tut-nav-btn"
+            onClick={onSkipPuzzle}
+            title="다른 문제로 넘기기 (N)"
+            aria-label="다른 문제"
+          >
+            <IconChevronRight size={17} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
+
 interface AttackGuideModalProps {
   onClose: () => void;
   onStartTutorial?: () => void;

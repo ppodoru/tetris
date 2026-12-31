@@ -37,7 +37,7 @@ export const TSPIN_RUSH_MODES: Record<
     target: 10,
     unitLabel: 'PUZZLES LEFT',
     finalLabel: 'FINAL 3!',
-    summary: '기본→고급 10문제 스피드런',
+    summary: '1~2수 TSD·지붕·TST 10문제',
   },
   intermediate: {
     shortLabel: '중급',
@@ -45,7 +45,7 @@ export const TSPIN_RUSH_MODES: Record<
     target: 10,
     unitLabel: 'PUZZLES LEFT',
     finalLabel: 'FINAL 3!',
-    summary: '2~3수 셋업·TST·B2B 10문제',
+    summary: '3~4수 DT캐논·빌드 10문제',
   },
   advanced: {
     shortLabel: '고급',

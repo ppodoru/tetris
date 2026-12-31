@@ -13,6 +13,7 @@ import WelcomeNameModal from './components/WelcomeNameModal';
 import {
   AttackGuideModal,
   DrillFeedbackOverlay,
+  RushTopBar,
   TutorialClearOverlay,
   TutorialTopBar,
 } from './components/TutorialGuide';
@@ -219,6 +220,7 @@ function App() {
   const [rushMistakes, setRushMistakes] = useState(0);
   const [rushScenario, setRushScenario] = useState<DrillScenario | null>(null);
   const [tspinRushDiff, setTspinRushDiff] = useState<TSpinRushDifficulty>('beginner');
+  const [rushPracticeMode, setRushPracticeMode] = useState(false);
   const [freeTspins, setFreeTspins] = useState(0);
   const [tspinFreeRule, setTspinFreeRule] = useState<TSpinFreeRule>('count10');
   const rushSolvedRef = useRef(0);
@@ -226,6 +228,7 @@ function App() {
   const rushPenaltySecRef = useRef(0);
   const rushScenarioRef = useRef<DrillScenario | null>(null);
   const tspinRushDiffRef = useRef<TSpinRushDifficulty>('beginner');
+  const rushPracticeModeRef = useRef(false);
   const rushBusyRef = useRef(false);
   const rushTimerRef = useRef<number | null>(null);
   const freeTspinsRef = useRef(0);
@@ -338,6 +341,10 @@ function App() {
   useEffect(() => {
     tspinRushDiffRef.current = tspinRushDiff;
   }, [tspinRushDiff]);
+
+  useEffect(() => {
+    rushPracticeModeRef.current = rushPracticeMode;
+  }, [rushPracticeMode]);
 
   useEffect(() => {
     tspinFreeRuleRef.current = tspinFreeRule;
@@ -540,6 +547,76 @@ function App() {
     [clearDrillAutoNext, clearRushTimer, clearInputTimers, playerEngine, cpuEngine, forceRender]
   );
 
+  // Restart ONLY the current puzzle in T-Spin Rush (essential for empty-board 7-Bag builds!)
+  const restartCurrentRushPuzzle = useCallback(() => {
+    const scenario = rushScenarioRef.current;
+    if (!scenario || gameModeRef.current !== 'tspin-rush' || playerEngine.isVictory) return;
+    clearRushTimer();
+    clearInputTimers();
+    if (!rushPracticeModeRef.current) {
+      rushMistakesRef.current += 1;
+      rushPenaltySecRef.current += 2.5;
+      setRushMistakes(rushMistakesRef.current);
+      setElapsedSec(getCurrentElapsedSec());
+      playerFxRef.current?.triggerMilestone('RETRY +2.5s', 'SAME PUZZLE', '#ff9500');
+      soundEngine.playGarbageHit();
+    } else {
+      playerFxRef.current?.triggerMilestone('RETRY', 'PRACTICE MODE', '#00e5ff');
+    }
+    playerEngine.loadScenario({
+      grid: scenario.buildGrid(),
+      queue: scenario.queue,
+      holdPiece: scenario.holdPiece ?? null,
+      garbageQueue: [],
+    });
+    forceRender();
+    setTimeout(() => appRef.current?.focus(), 0);
+  }, [clearRushTimer, clearInputTimers, getCurrentElapsedSec, playerEngine, forceRender]);
+
+  // Skip to another random puzzle in T-Spin Rush Practice Mode (unranked)
+  const skipRushPuzzle = useCallback(() => {
+    if (
+      gameModeRef.current !== 'tspin-rush' ||
+      !rushPracticeModeRef.current ||
+      playerEngine.isVictory
+    ) {
+      return;
+    }
+    clearRushTimer();
+    clearInputTimers();
+    const prev = rushScenarioRef.current;
+    const nextSc = generateRushWaveScenario(
+      rushSolvedRef.current,
+      prev?.category,
+      tspinRushDiffRef.current,
+      prev?.variantKey
+    );
+    rushScenarioRef.current = nextSc;
+    setRushScenario(nextSc);
+    playerEngine.loadScenario({
+      grid: nextSc.buildGrid(),
+      queue: nextSc.queue,
+      holdPiece: nextSc.holdPiece ?? null,
+      garbageQueue: [],
+    });
+    forceRender();
+    setTimeout(() => appRef.current?.focus(), 0);
+  }, [clearRushTimer, clearInputTimers, playerEngine, forceRender]);
+
+  const handleToggleRushPractice = useCallback(() => {
+    if (!rushPracticeModeRef.current) {
+      rushPracticeModeRef.current = true;
+      setRushPracticeMode(true);
+      showToast('연습 모드 ON · 힌트 표시 (리더보드 미기록)');
+      setTimeout(() => appRef.current?.focus(), 0);
+    } else {
+      rushPracticeModeRef.current = false;
+      setRushPracticeMode(false);
+      showToast('실전 기록 모드 시작! (힌트 OFF)');
+      beginSession('tspin-rush');
+    }
+  }, [beginSession, showToast]);
+
   // Launch interactive tutorial at a given track ('basic' | 'advanced') and lesson index
   const startTutorialStep = useCallback(
     (track: 'basic' | 'advanced', stepIndex: number) => {
@@ -682,12 +759,16 @@ function App() {
       const scenario = rushScenarioRef.current;
       if (!scenario || rushBusyRef.current || gameModeRef.current !== 'tspin-rush') return;
       rushBusyRef.current = true;
-      rushMistakesRef.current += 1;
-      rushPenaltySecRef.current += 2.5;
-      setRushMistakes(rushMistakesRef.current);
-      setElapsedSec(getCurrentElapsedSec());
+      if (!rushPracticeModeRef.current) {
+        rushMistakesRef.current += 1;
+        rushPenaltySecRef.current += 2.5;
+        setRushMistakes(rushMistakesRef.current);
+        setElapsedSec(getCurrentElapsedSec());
+        playerFxRef.current?.triggerMilestone('MISS! +2.5s', 'RETRYING...', '#ff3355');
+      } else {
+        playerFxRef.current?.triggerMilestone('RETRY', '따라 해 보세요!', '#ff9500');
+      }
       soundEngine.playGarbageHit();
-      playerFxRef.current?.triggerMilestone('MISS! +2.5s', 'RETRYING...', '#ff3355');
       bgFxRef.current?.pulse('#ff3355', 0.9);
 
       clearRushTimer();
@@ -907,17 +988,20 @@ function App() {
                   soloRecordSaved.current = true;
                   const finalSec = getCurrentElapsedSec();
                   setElapsedSec(finalSec);
-                  const { store: updated, isNewRecord: nr } = recordTSpinRushAchievement(
-                    leaderboardRef.current,
-                    playerNameRef.current || 'Player',
-                    finalSec,
-                    rushMistakesRef.current,
-                    diff
-                  );
-                  leaderboardRef.current = updated;
-                  setLeaderboardStore(updated);
-                  setIsNewRecord(nr);
-                  if (nr) pushSoloSyncToServer(updated);
+                  // Never record leaderboard when Practice Mode (hints) was used!
+                  if (!rushPracticeModeRef.current) {
+                    const { store: updated, isNewRecord: nr } = recordTSpinRushAchievement(
+                      leaderboardRef.current,
+                      playerNameRef.current || 'Player',
+                      finalSec,
+                      rushMistakesRef.current,
+                      diff
+                    );
+                    leaderboardRef.current = updated;
+                    setLeaderboardStore(updated);
+                    setIsNewRecord(nr);
+                    if (nr) pushSoloSyncToServer(updated);
+                  }
                 }
               } else {
                 const rem = target - nextSolved;
@@ -1698,7 +1782,7 @@ function App() {
         return;
       }
 
-      // Quick restart hotkey (R) during solo / AI / Training Dojo play (only when R isn't custom-bound)
+      // Quick restart hotkey (R) during solo / AI / Training Dojo / Rush (single puzzle reset!)
       if (
         e.code === 'KeyR' &&
         !e.repeat &&
@@ -1716,9 +1800,28 @@ function App() {
           } else {
             startTutorialStep(tutorialTrackRef.current, tutorialStepIdxRef.current);
           }
+        } else if (gameMode === 'tspin-rush') {
+          restartCurrentRushPuzzle();
         } else {
           beginSession(gameMode);
         }
+        return;
+      }
+
+      // Skip puzzle hotkey (N) in T-Spin Rush Practice Mode
+      if (
+        e.code === 'KeyN' &&
+        !e.repeat &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !allBoundKeys.includes('KeyN') &&
+        isPlayActive &&
+        gameMode === 'tspin-rush' &&
+        rushPracticeModeRef.current
+      ) {
+        e.preventDefault();
+        skipRushPuzzle();
         return;
       }
 
@@ -1814,6 +1917,8 @@ function App() {
     clearInputTimers,
     beginSession,
     startTutorialStep,
+    restartCurrentRushPuzzle,
+    skipRushPuzzle,
   ]);
 
   // Prevent iOS Safari pinch zoom, text selection, callout & double-tap zoom across full game arena
@@ -1824,7 +1929,7 @@ function App() {
     const preventArenaTouch = (e: Event) => {
       if (
         (e.target as HTMLElement)?.closest?.(
-          '.tutorial-topbar-wrap, .tutorial-topbar, .tutorial-clear-backdrop, .drill-success-toast, button'
+          '.tutorial-topbar-wrap, .tutorial-topbar, .rush-topbar, .tutorial-clear-backdrop, .drill-success-toast, button'
         )
       ) {
         return;
@@ -1912,7 +2017,7 @@ function App() {
     if (!isPlayActive || e.pointerType === 'mouse') return;
     if (
       (e.target as HTMLElement)?.closest?.(
-        '.tutorial-topbar-wrap, .tutorial-topbar, .tutorial-clear-backdrop, .drill-success-toast, button'
+        '.tutorial-topbar-wrap, .tutorial-topbar, .rush-topbar, .tutorial-clear-backdrop, .drill-success-toast, button'
       )
     ) {
       return;
@@ -2547,7 +2652,11 @@ function App() {
           onStartAI={() => beginSession('ai')}
           onStartSprint={() => beginSession('sprint')}
           onStartMarathon={() => beginSession('marathon')}
-          onStartTSpinRush={() => beginSession('tspin-rush')}
+          onStartTSpinRush={() => {
+            rushPracticeModeRef.current = false;
+            setRushPracticeMode(false);
+            beginSession('tspin-rush');
+          }}
           onStartTSpinFree={() => beginSession('tspin-free')}
           onStartTutorial={() => {
             const basicNext = BASIC_TUTORIAL_STEPS.findIndex(
@@ -2654,9 +2763,11 @@ function App() {
             className={`game-container ${
               gameMode === 'tutorial'
                 ? 'tutorial-layout'
-                : isSoloMode
-                  ? 'solo-layout'
-                  : 'battle-layout'
+                : gameMode === 'tspin-rush'
+                  ? 'rush-layout'
+                  : isSoloMode
+                    ? 'solo-layout'
+                    : 'battle-layout'
             }`}
             onPointerDown={handleArenaPointerDown}
             onPointerMove={handleArenaPointerMove}
@@ -2696,6 +2807,20 @@ function App() {
                 drillStreak={drillStreak}
                 drillStats={drillStats}
                 onNextDrill={() => startDrill(undefined, false)}
+              />
+            )}
+
+            {gameMode === 'tspin-rush' && (
+              <RushTopBar
+                difficultyLabel={rushModeInfo.shortLabel}
+                solved={rushSolved}
+                target={rushModeInfo.target}
+                scenario={rushScenario}
+                mistakes={rushMistakes}
+                practiceMode={rushPracticeMode}
+                onTogglePracticeMode={handleToggleRushPractice}
+                onRestartPuzzle={restartCurrentRushPuzzle}
+                onSkipPuzzle={skipRushPuzzle}
               />
             )}
 
@@ -2762,7 +2887,9 @@ function App() {
                           ? activeTutorialStep.getTargetCells(playerEngine)
                           : activeTutorialStep.targetCells
                         : undefined
-                    : undefined
+                    : gameMode === 'tspin-rush' && rushPracticeMode && rushScenario && !isGameOver
+                      ? rushScenario.getTargetCells(playerEngine)
+                      : undefined
                 }
                 livePrompt={
                   gameMode === 'tutorial'
@@ -2773,7 +2900,9 @@ function App() {
                       : !isTutorialCleared
                         ? activeTutorialStep.getLivePrompt(playerEngine)
                         : null
-                    : null
+                    : gameMode === 'tspin-rush' && rushPracticeMode && rushScenario && !isGameOver
+                      ? rushScenario.getLivePrompt(playerEngine)
+                      : null
                 }
                 clearOverlay={
                   gameMode === 'tutorial' ? (
@@ -2939,6 +3068,12 @@ function App() {
           rushSolved={rushSolved}
           rushMistakes={rushMistakes}
           rushDifficulty={tspinRushDiff}
+          isPracticeMode={gameMode === 'tspin-rush' && rushPracticeMode}
+          onStartRanked={() => {
+            rushPracticeModeRef.current = false;
+            setRushPracticeMode(false);
+            beginSession('tspin-rush');
+          }}
           freeTspins={freeTspins}
           freeTspinRule={tspinFreeRule}
           shortcutsEnabled={!isSettingsOpen && !isAttackGuideOpen}
